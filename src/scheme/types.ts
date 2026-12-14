@@ -3,6 +3,9 @@
 //
 // Иерархия: корень схемы — РТП-3100 (его шины/ячейки/трансформаторы/секции РУ
 // лежат на верхнем уровне), дочерние подстанции ТП-3101…3106 — в `substations`.
+//
+// Состояние аппарата взято с оперативной схемы по цвету: красный — включён,
+// зелёный — отключён.
 
 export type VoltageLevel = '10 кВ' | '0,4 кВ'
 
@@ -17,6 +20,9 @@ export type CellKind =
   | 'feeder'
   | 'voltageTransformer'
 
+/** Роль ячейки 0,4 кВ. */
+export type FeederRole = 'reserve' | 'feeder' | 'avr'
+
 export interface SchemeMeta {
   title: string
   object: string
@@ -29,6 +35,11 @@ export interface SchemeMeta {
     fidelity: string
     extractedAt: string
   }
+  /** Условные обозначения состояний аппаратов. */
+  legend: {
+    red: string
+    green: string
+  }
 }
 
 export interface SupplyInput {
@@ -36,7 +47,7 @@ export interface SupplyInput {
   name: string
   source: string
   cable: string
-  lengthM: number
+  lengthM: number | null
 }
 
 export interface Busbar {
@@ -52,15 +63,24 @@ export interface Ats {
   between: [string, string]
   device: string
   state: DeviceState
+  /** Кабель, соединяющий секции (нормально отключён). */
+  cable?: string
 }
 
 export interface Cell10kv {
   id: string
+  /** Номер ячейки в РУ 10 кВ. */
+  number: number
   name: string
   busbar: string
   kind: CellKind
   device: string
   state: DeviceState
+  /** Горизонтальная координата на исходной схеме, pt. */
+  x: number | null
+  ct: string | null
+  cable: string | null
+  lengthM: number | null
 }
 
 export interface Transformer {
@@ -71,16 +91,39 @@ export interface Transformer {
   voltage: string
   fromBusbar: string
   toBusbar: string
+  /** Ячейка 10 кВ, из которой питается трансформатор. */
+  cellId: string
+  /** Автоматический выключатель на стороне 0,4 кВ. */
+  lvBreaker: {
+    ratingA: number
+    ct: string
+  }
+  /** Кабель от трансформатора до шин 0,4 кВ (для ТП). */
+  lvCable?: string
 }
 
 export interface Feeder {
-  id: string
+  /** Номер ячейки в секции РУ 0,4 кВ. */
+  n: number
+  /** Горизонтальная координата на исходной схеме, pt. */
+  x: number
+  role: FeederRole
+  /** Подпись потребителя (адрес/назначение) или «резерв». */
   label: string
-  breaker: string
-  ratingA: number
-  cable?: string
-  destination?: string
+  breaker: string | null
+  ratingA: number | null
+  cable: string | null
+  lengthM: number | null
+  destination: string | null
   state: DeviceState
+}
+
+export interface SectionBreaker {
+  name: string
+  ratingA: number
+  state: DeviceState
+  /** Горизонтальная координата на исходной схеме, pt. */
+  x: number
 }
 
 export interface RuSection {
@@ -89,7 +132,10 @@ export interface RuSection {
   busbar: string
   mainBreaker: { name: string; ratingA: number }
   ct: string
-  sectionBreaker: string
+  /** Секционный выключатель 0,4 кВ (СР НН). */
+  sectionBreaker: SectionBreaker
+  /** Координата начала секции на исходной схеме, pt. */
+  x: number
   feeders: Feeder[]
 }
 
