@@ -1,176 +1,229 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { scene } from './scheme3440/data'
-import { SchemeView } from './scheme3440/SchemeView'
+import { useEffect, useRef, useState } from 'react'
+import type Konva from 'konva'
+import { Group, Layer, Stage, Transformer } from 'react-konva'
+import { DeviceShape } from './devices'
+import type {
+  BreakerDevice,
+  BusbarDevice,
+  Device,
+  DeviceKind,
+  SwitchDevice,
+} from './types'
 import './App.css'
 
-interface ViewBox {
-  x: number
-  y: number
-  w: number
-  h: number
+const STAGE_WIDTH = 900
+const STAGE_HEIGHT = 600
+
+const createId = () => crypto.randomUUID()
+
+function createDevice(kind: DeviceKind, x: number, y: number): Device {
+  switch (kind) {
+    case 'busbar':
+      return {
+        id: createId(),
+        kind,
+        x,
+        y,
+        width: 260,
+        height: 16,
+        orientation: 'horizontal',
+      } satisfies BusbarDevice
+    case 'switch':
+      return {
+        id: createId(),
+        kind,
+        x,
+        y,
+        width: 54,
+        height: 34,
+        open: true,
+      } satisfies SwitchDevice
+    case 'breaker':
+      return {
+        id: createId(),
+        kind,
+        x,
+        y,
+        width: 64,
+        height: 96,
+        open: true,
+        breakerType: 'vacuum',
+      } satisfies BreakerDevice
+  }
 }
 
-const SCENE_W = scene.width
-const SCENE_H = scene.height
-const SCENE_RATIO = SCENE_W / SCENE_H
-const MIN_W = 320
+const initialDevices: Device[] = [
+  createDevice('busbar', 80, 140),
+  createDevice('switch', 150, 200),
+  createDevice('breaker', 300, 260),
+  createDevice('busbar', 80, 380),
+]
 
-function clamp(n: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, n))
-}
-
-function fitTo(size: { w: number; h: number }): ViewBox {
-  if (size.w === 0 || size.h === 0) {
-    return { x: 0, y: 0, w: SCENE_W, h: SCENE_H }
-  }
-  const ratio = size.w / size.h
-  if (ratio >= SCENE_RATIO) {
-    const h = SCENE_H
-    const w = h * ratio
-    return { x: (SCENE_W - w) / 2, y: 0, w, h }
-  }
-  const w = SCENE_W
-  const h = w / ratio
-  return { x: 0, y: (SCENE_H - h) / 2, w, h }
-}
-
-function zoomAt(
-  view: ViewBox,
-  px: number,
-  py: number,
-  width: number,
-  height: number,
-  factor: number,
-): ViewBox {
-  const nextW = clamp(view.w / factor, MIN_W, SCENE_W * 1.8)
-  const nextH = nextW * (view.h / view.w)
-  const worldX = view.x + (px / width) * view.w
-  const worldY = view.y + (py / height) * view.h
-  return {
-    x: worldX - (px / width) * nextW,
-    y: worldY - (py / height) * nextH,
-    w: nextW,
-    h: nextH,
-  }
+const kindLabel: Record<DeviceKind, string> = {
+  busbar: 'Шина',
+  switch: 'Выключатель',
+  breaker: 'Автомат',
 }
 
 function App() {
-  const hostRef = useRef<HTMLDivElement>(null)
-  const svgRef = useRef<SVGSVGElement>(null)
-  const dragRef = useRef<{ x: number; y: number; view: ViewBox } | null>(null)
-  const fittedRef = useRef(false)
+  const [devices, setDevices] = useState<Device[]>(initialDevices)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  const [view, setView] = useState<ViewBox>({ x: 0, y: 0, w: SCENE_W, h: SCENE_H })
-  const [dragging, setDragging] = useState(false)
+  const trRef = useRef<Konva.Transformer>(null)
+  const nodeRefs = useRef<Record<string, Konva.Group>>({})
 
+  // Привязка Transformer к выделенному узлу
   useEffect(() => {
-    const host = hostRef.current
-    if (!host) return
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect
-      if (!rect) return
-      const next = { w: rect.width, h: rect.height }
-      setSize(next)
-      if (!fittedRef.current) {
-        fittedRef.current = true
-        setView(fitTo(next))
-      }
-    })
-    observer.observe(host)
-    return () => observer.disconnect()
-  }, [])
+    const tr = trRef.current
+    if (!tr) return
+    const node = selectedId ? nodeRefs.current[selectedId] : null
+    tr.nodes(node ? [node] : [])
+    tr.getLayer()?.batchDraw()
+  }, [selectedId, devices])
 
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault()
-      const rect = svg.getBoundingClientRect()
-      const factor = event.deltaY < 0 ? 1.16 : 1 / 1.16
-      setView((current) =>
-        zoomAt(
-          current,
-          event.clientX - rect.left,
-          event.clientY - rect.top,
-          rect.width,
-          rect.height,
-          factor,
-        ),
-      )
-    }
-    svg.addEventListener('wheel', onWheel, { passive: false })
-    return () => svg.removeEventListener('wheel', onWheel)
-  }, [])
-
-  const zoomButton = (factor: number) => {
-    const rect = svgRef.current?.getBoundingClientRect()
-    if (!rect) return
-    setView((current) =>
-      zoomAt(current, rect.width / 2, rect.height / 2, rect.width, rect.height, factor),
+  const updateDevice = (id: string, patch: Partial<Device>) => {
+    setDevices((prev) =>
+      prev.map((d) => (d.id === id ? ({ ...d, ...patch } as Device) : d)),
     )
   }
 
-  const fit = () => setView(fitTo(size))
+  const addDevice = (kind: DeviceKind) => {
+    const offset = devices.length % 6
+    const device = createDevice(kind, 120 + offset * 40, 100 + offset * 30)
+    setDevices((prev) => [...prev, device])
+    setSelectedId(device.id)
+  }
 
-  const zoomLabel = useMemo(() => {
-    const percent = (fitTo(size).w / view.w) * 100
-    return `${Math.round(percent)}%`
-  }, [size, view.w])
+  const duplicateDevice = (id: string) => {
+    const source = devices.find((d) => d.id === id)
+    if (!source) return
+    const copy = { ...source, id: createId(), x: source.x + 24, y: source.y + 24 }
+    setDevices((prev) => [...prev, copy])
+    setSelectedId(copy.id)
+  }
+
+  const toggleDevice = (id: string) => {
+    setDevices((prev) =>
+      prev.map((d) =>
+        d.id === id && (d.kind === 'switch' || d.kind === 'breaker')
+          ? { ...d, open: !d.open }
+          : d,
+      ),
+    )
+  }
+
+  const removeDevice = (id: string) => {
+    setDevices((prev) => prev.filter((d) => d.id !== id))
+    setSelectedId(null)
+  }
+
+  const selected = devices.find((d) => d.id === selectedId) ?? null
 
   return (
-    <div className="viewer" ref={hostRef}>
-      <svg
-        ref={svgRef}
-        className={dragging ? 'scheme dragging' : 'scheme'}
-        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-        preserveAspectRatio="xMidYMid meet"
-        onPointerDown={(event) => {
-          if (event.button !== 0) return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          dragRef.current = { x: event.clientX, y: event.clientY, view }
-          setDragging(true)
-        }}
-        onPointerMove={(event) => {
-          const drag = dragRef.current
-          if (!drag) return
-          const rect = event.currentTarget.getBoundingClientRect()
-          const dx = ((event.clientX - drag.x) * drag.view.w) / rect.width
-          const dy = ((event.clientY - drag.y) * drag.view.h) / rect.height
-          setView({ ...drag.view, x: drag.view.x - dx, y: drag.view.y - dy })
-        }}
-        onPointerUp={(event) => {
-          dragRef.current = null
-          setDragging(false)
-          event.currentTarget.releasePointerCapture(event.pointerId)
-        }}
-        onPointerCancel={() => {
-          dragRef.current = null
-          setDragging(false)
-        }}
-        onDoubleClick={() => setView(fitTo(size))}
-      >
-        <rect x={-2000} y={-2000} width={SCENE_W + 4000} height={SCENE_H + 4000} fill="#f2f1ed" />
-        <rect x={0} y={0} width={SCENE_W} height={SCENE_H} fill="#fff" />
-        <SchemeView scene={scene} />
-      </svg>
+    <div className="app">
+      <header>
+        <h1>Оперативные схемы электроустановок</h1>
+        <p>Мнемонические схемы с действительным положением коммутационных аппаратов</p>
+      </header>
 
-      <div className="zoom-controls" aria-label="Масштаб">
-        <button type="button" onClick={() => zoomButton(1.35)} title="Приблизить">
-          +
-        </button>
-        <button type="button" onClick={() => zoomButton(1 / 1.35)} title="Отдалить">
-          −
-        </button>
-        <button type="button" className="fit" onClick={fit} title="Показать всю схему">
-          Вся схема
-        </button>
-        <span className="zoom-value">{zoomLabel}</span>
+      <div className="palette">
+        {(Object.keys(kindLabel) as DeviceKind[]).map((kind) => (
+          <button key={kind} type="button" onClick={() => addDevice(kind)}>
+            + {kindLabel[kind]}
+          </button>
+        ))}
       </div>
 
-      <div className="hint">
-        Колесо мыши — масштаб · перетаскивание — панорама · двойной щелчок — вся схема
+      <div className="canvas-container">
+        <Stage
+          width={STAGE_WIDTH}
+          height={STAGE_HEIGHT}
+          onClick={() => setSelectedId(null)}
+        >
+          <Layer>
+            {devices.map((device) => (
+              <Group
+                key={device.id}
+                x={device.x}
+                y={device.y}
+                draggable
+                ref={(node) => {
+                  if (node) nodeRefs.current[device.id] = node
+                  else delete nodeRefs.current[device.id]
+                }}
+                onClick={(e) => {
+                  e.cancelBubble = true
+                  setSelectedId(device.id)
+                }}
+                onTap={(e) => {
+                  e.cancelBubble = true
+                  setSelectedId(device.id)
+                }}
+                onDragMove={() => trRef.current?.forceUpdate()}
+                onDragEnd={(e) => {
+                  updateDevice(device.id, {
+                    x: e.target.x(),
+                    y: e.target.y(),
+                  })
+                }}
+              >
+                <DeviceShape device={device} />
+              </Group>
+            ))}
+
+            <Transformer
+              ref={trRef}
+              rotateEnabled={false}
+              borderStroke="#2563eb"
+              borderDash={[4, 4]}
+              anchorStroke="#2563eb"
+              anchorFill="#ffffff"
+              anchorSize={8}
+              boundBoxFunc={(oldBox, newBox) =>
+                newBox.width < 20 || newBox.height < 12 ? oldBox : newBox
+              }
+            />
+          </Layer>
+        </Stage>
       </div>
+
+      <div className="statusbar">
+        {selected ? (
+          <>
+            <span className="badge">{kindLabel[selected.kind]}</span>
+            <span>
+              Позиция: ({Math.round(selected.x)}, {Math.round(selected.y)})
+            </span>
+            {(selected.kind === 'switch' || selected.kind === 'breaker') && (
+              <span>
+                Состояние: {selected.open ? 'разомкнут' : 'замкнут'}
+              </span>
+            )}
+          </>
+        ) : (
+          <span>Выберите устройство на схеме</span>
+        )}
+      </div>
+
+      {selected && (
+        <div className="toolbar">
+          {(selected.kind === 'switch' || selected.kind === 'breaker') && (
+            <button type="button" onClick={() => toggleDevice(selected.id)}>
+              {selected.open ? 'Замкнуть' : 'Разомкнуть'}
+            </button>
+          )}
+          <button type="button" onClick={() => duplicateDevice(selected.id)}>
+            Дублировать
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => removeDevice(selected.id)}
+          >
+            Удалить
+          </button>
+        </div>
+      )}
     </div>
   )
 }
