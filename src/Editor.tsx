@@ -13,7 +13,10 @@ import type {
 const STAGE_WIDTH = 900
 const STAGE_HEIGHT = 600
 
-const createId = () => crypto.randomUUID()
+const createId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2)
 
 function createDevice(kind: DeviceKind, x: number, y: number): Device {
   switch (kind) {
@@ -51,13 +54,6 @@ function createDevice(kind: DeviceKind, x: number, y: number): Device {
   }
 }
 
-const initialDevices: Device[] = [
-  createDevice('busbar', 80, 140),
-  createDevice('switch', 150, 200),
-  createDevice('breaker', 300, 260),
-  createDevice('busbar', 80, 380),
-]
-
 const kindLabel: Record<DeviceKind, string> = {
   busbar: 'Шина',
   switch: 'Выключатель',
@@ -65,7 +61,12 @@ const kindLabel: Record<DeviceKind, string> = {
 }
 
 function Editor() {
-  const [devices, setDevices] = useState<Device[]>(initialDevices)
+  const [devices, setDevices] = useState<Device[]>(() => [
+    createDevice('busbar', 80, 140),
+    createDevice('switch', 150, 200),
+    createDevice('breaker', 300, 260),
+    createDevice('busbar', 80, 380),
+  ])
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const trRef = useRef<Konva.Transformer>(null)

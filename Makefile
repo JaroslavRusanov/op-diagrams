@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := build
+
 .PHONY: dev build lint preview
 
 dev:
