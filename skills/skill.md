@@ -47,7 +47,8 @@ description: >
 
 ## 5. Файлы
 
-- `skills/skill.md` — этот файл, общие правила проекта.
-- `skills/skill.scheme.md` — правила отрисовки схем по ГОСТ Р 56303-2014.
+- `skills/skill.md` — этот файл, общие правила проекта (ID скилла в OpenCode — `skill`).
+- `skills/skill.scheme.md` — правила отрисовки схем по ГОСТ Р 56303-2014
+  (ID скилла в OpenCode — `skill.scheme`).
 - `src/fragment/FragmentScheme.tsx` — текущий SVG-фрагмент 10/0,4 кВ.
 - `origins/` — исходные материалы (PDF ГОСТ, схема, таблица цветов).
