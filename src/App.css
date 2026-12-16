@@ -1,107 +1,84 @@
-.app {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  max-width: 940px;
-  margin: 0 auto;
-  padding: 20px;
-  color: #1e293b;
-}
-
-header {
-  text-align: center;
-  margin-bottom: 16px;
-}
-
-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  color: #0f172a;
-}
-
-header p {
-  margin: 0;
-  font-size: 14px;
-  color: #64748b;
-}
-
-.palette {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.palette button {
-  padding: 8px 14px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.palette button:hover {
-  background: #eff6ff;
-  border-color: #93c5fd;
-}
-
-.canvas-container {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
+.viewer {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
-  line-height: 0;
+  background: #f2f1ed;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  touch-action: none;
+  user-select: none;
 }
 
-.statusbar {
+.scheme {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.scheme.dragging {
+  cursor: grabbing;
+}
+
+.zoom-controls {
+  position: fixed;
+  top: 18px;
+  right: 18px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 10px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: #475569;
-  background: #f1f5f9;
-  border-radius: 8px;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #d5d2ca;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 18px rgba(20, 20, 20, 0.12);
+  backdrop-filter: blur(6px);
 }
 
-.badge {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.toolbar {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-  flex-wrap: wrap;
-}
-
-.toolbar button {
-  padding: 8px 16px;
-  border: none;
-  border-radius: 8px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 14px;
+.zoom-controls button {
+  width: 34px;
+  height: 32px;
+  border: 1px solid #d5d2ca;
+  border-radius: 7px;
+  background: #fff;
+  color: #1d1d1d;
+  font-size: 18px;
+  line-height: 1;
   cursor: pointer;
-  transition: background 0.15s;
 }
 
-.toolbar button:hover {
-  background: #1d4ed8;
+.zoom-controls button:hover {
+  background: #f3f2ee;
 }
 
-.toolbar button.danger {
-  background: #dc2626;
+.zoom-controls button.fit {
+  width: auto;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
-.toolbar button.danger:hover {
-  background: #b91c1c;
+.zoom-value {
+  min-width: 44px;
+  padding: 0 4px;
+  color: #6b6b6b;
+  font-size: 12px;
+  text-align: center;
+}
+
+.hint {
+  position: fixed;
+  left: 18px;
+  bottom: 16px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #6b6b6b;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .hint {
+    right: 18px;
+    text-align: center;
+  }
 }

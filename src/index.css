@@ -4,11 +4,14 @@
   box-sizing: border-box;
 }
 
-body {
-  background: #f5f6fa;
-}
-
+html,
+body,
 #root {
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: #f2f1ed;
 }
