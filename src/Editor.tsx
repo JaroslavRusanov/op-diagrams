@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
 import { Group, Layer, Stage, Transformer } from 'react-konva'
 import { DeviceShape } from './devices'
+import { createId } from './utils/id'
 import type {
   BreakerDevice,
   BusbarDevice,
@@ -12,11 +13,6 @@ import type {
 
 const STAGE_WIDTH = 900
 const STAGE_HEIGHT = 600
-
-const createId = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : Math.random().toString(36).slice(2)
 
 function createDevice(kind: DeviceKind, x: number, y: number): Device {
   switch (kind) {

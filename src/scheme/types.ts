@@ -4,13 +4,11 @@
 // Иерархия: корень схемы — РТП-3100 (его шины/ячейки/трансформаторы/секции РУ
 // лежат на верхнем уровне), дочерние подстанции ТП-3101…3106 — в `substations`.
 //
-// Состояние аппарата взято с оперативной схемы по цвету: красный — включён,
-// зелёный — отключён.
+// Здесь описана только СТРУКТУРА схемы. Положение аппаратов, заземления и
+// заметки живут в оперативном состоянии (./operational.ts) и связаны со
+// структурой через operationalId.
 
 export type VoltageLevel = '10 кВ' | '0,4 кВ'
-
-/** Состояние коммутационного аппарата на оперативной схеме. */
-export type DeviceState = 'open' | 'closed' | 'reserve' | 'unknown'
 
 /** Назначение ячейки 10 кВ. */
 export type CellKind =
@@ -62,7 +60,6 @@ export interface Ats {
   name: string
   between: [string, string]
   device: string
-  state: DeviceState
   /** Кабель, соединяющий секции (нормально отключён). */
   cable?: string
 }
@@ -75,7 +72,6 @@ export interface Cell10kv {
   busbar: string
   kind: CellKind
   device: string
-  state: DeviceState
   /** Горизонтальная координата на исходной схеме, pt. */
   x: number | null
   ct: string | null
@@ -115,13 +111,11 @@ export interface Feeder {
   cable: string | null
   lengthM: number | null
   destination: string | null
-  state: DeviceState
 }
 
 export interface SectionBreaker {
   name: string
   ratingA: number
-  state: DeviceState
   /** Горизонтальная координата на исходной схеме, pt. */
   x: number
 }
