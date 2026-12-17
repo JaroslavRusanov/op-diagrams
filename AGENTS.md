@@ -23,20 +23,29 @@
 
 ## Subagents and review
 
-- Do not automatically launch all subagents or run a review/test chain after each change.
-- When a PR is opened, launch `reviewer` once. It posts one PR comment; then report the link to the user.
-- The user decides whether findings should be fixed, answered, or reviewed again. Do not act on findings or relaunch review without the user's explicit direction.
+- Developer and Architect may delegate only to Researcher and Reviewer.
+- Researcher and Reviewer must not launch subagents. Delegate only when clearly useful,
+  avoid duplicate analysis and never run an automatic chain of all agents.
+- Local validation: implement, run relevant checks, optionally request a Reviewer
+  review, fix confirmed issues and rerun only necessary checks. Limit automatic
+  correction to two iterations; report remaining issues to the user.
+- Do not automatically request local review after every change.
+- After creating a PR in a user-authorized workflow, invoke Reviewer once in PR
+  review mode, request one PR comment, and report its link to the user.
+- Do not automatically fix PR findings or repeat PR review without user approval.
 
 ## Model escalation
 
-Prefer the least expensive suitable model:
+Agent role and model complexity are separate. Prefer the least expensive suitable model:
 
-1. GPT-6 Luna for small, straightforward tasks.
-2. GPT-6.1 Terra for everyday development.
-3. GPT-6.2 Sol for architecture and complex engineering.
-4. GPT-6.3 Astra only for manual escalation on exceptionally difficult work.
+1. GPT-6 Luna Low for small, straightforward tasks.
+2. GPT-6.1 Terra Medium for everyday development.
+3. GPT-6.2 Sol High for architecture and complex engineering.
+4. GPT-6.3 Astra High for exceptionally difficult work.
 
-Never escalate automatically. Recommend manual escalation when needed.
+Only the user selects a more expensive model. Never escalate automatically or
+create a separate agent solely for another model. Recommend manual escalation
+when needed.
 
 ## Validation and security
 
