@@ -30,8 +30,6 @@
   review, fix confirmed issues and rerun only necessary checks. Limit automatic
   correction to two iterations; report remaining issues to the user.
 - Do not automatically request local review after every change.
-- After creating a PR in a user-authorized workflow, invoke Reviewer once in PR
-  review mode, request one PR comment, and report its link to the user.
 - Do not automatically fix PR findings or repeat PR review without user approval.
 
 ## Model escalation
@@ -53,3 +51,11 @@ when needed.
 - Report unresolved issues and limitations.
 - Never expose credentials or API keys; do not read secrets unless authorized.
 - Do not execute destructive commands or modify files outside the project without approval.
+
+## Security
+
+All agents must follow the project security policy
+defined in SECURITY.md.
+
+Security-sensitive changes must be reviewed against
+SECURITY.md and applicable domain requirements.
