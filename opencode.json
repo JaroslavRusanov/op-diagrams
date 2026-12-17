@@ -1,8 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "skills": ["./skills"],
-  "model": "openai/gpt-6-luna",
-  "default_agent": "quick",
+  "model": "openai/gpt-6.1-terra",
+  "default_agent": "developer",
   "agents": {
     "build": {
       "disabled": true
@@ -12,9 +12,17 @@
     },
     "general": {
       "disabled": true
+    },
+    "explore": {
+      "disabled": true
     }
   },
   "permissions": [
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
     {
       "action": "external_directory",
       "resource": "*",
