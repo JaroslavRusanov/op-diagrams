@@ -109,6 +109,13 @@ interface SwitchProps {
   onToggle: (id: string) => void
 }
 
+const STATE_WORDS: Record<DeviceState, string> = {
+  closed: 'включён',
+  open: 'отключён',
+  reserve: 'резерв',
+  unknown: 'положение не задано',
+}
+
 /** Коммутационный аппарат: квадрат с ножом; клик — выбор, двойной клик — переключение. */
 function SwitchDevice({
   id,
@@ -137,8 +144,7 @@ function SwitchDevice({
       className={`scheme-device${selected ? ' selected' : ''}${interactive ? ' interactive' : ''}`}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? `${label}: ${closed ? 'включён' : 'отключён'}` : undefined}
-      aria-pressed={interactive ? closed : undefined}
+      aria-label={interactive ? `${label}: ${STATE_WORDS[state]}` : undefined}
       opacity={muted ? 0.55 : unknown ? 0.8 : 1}
       onClick={(event) => {
         event.stopPropagation()
@@ -297,7 +303,7 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
     <svg
       viewBox={`0 0 ${VB_W} ${VB_H}`}
       className="operational-svg"
-      role="img"
+      role={canToggle ? 'group' : 'img'}
       aria-label="Оперативная схема РТП-3100: шины 10 кВ, ячейки, трансформаторы, РУ 0,4 кВ"
       onClick={() => onSelect('')}
     >

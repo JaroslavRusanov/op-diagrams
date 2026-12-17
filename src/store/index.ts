@@ -83,6 +83,14 @@ export const useAppStore = create<AppState>()(
 
       addNote: (text, deviceId) => {
         if (!can(get().role, 'manageNotes')) return
+        const { operational } = get()
+        if (
+          deviceId &&
+          !operational.devices[deviceId] &&
+          !operational.ats[deviceId]
+        ) {
+          return
+        }
         set((state) => ({ operational: addNote(state.operational, text, deviceId) }))
       },
 
@@ -96,6 +104,22 @@ export const useAppStore = create<AppState>()(
       version: 1,
       // Структура схемы не персистится: она приходит из scheme/.
       partialize: (state) => ({ operational: state.operational }),
+      // Сохранённое состояние накладываем на исходное: новые аппараты из
+      // структуры получают начальные значения, а не пропадают из стора.
+      merge: (persisted, current) => {
+        const saved = (persisted as { operational?: OperationalState } | undefined)?.operational
+        if (!saved || saved.schemeId !== current.operational.schemeId) return current
+        return {
+          ...current,
+          operational: {
+            ...current.operational,
+            ...saved,
+            devices: { ...current.operational.devices, ...saved.devices },
+            ats: { ...current.operational.ats, ...saved.ats },
+            notes: Array.isArray(saved.notes) ? saved.notes : current.operational.notes,
+          },
+        }
+      },
     },
   ),
 )

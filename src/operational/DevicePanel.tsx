@@ -52,8 +52,14 @@ export default function DevicePanel({ selectedId }: Props) {
 
   const catalog = useMemo(() => buildDeviceCatalog(scheme), [scheme])
 
-  const [noteText, setNoteText] = useState('')
+  // Черновик заметки привязан к выбранному аппарату: при смене выбора поле пустое.
+  const [deviceDraft, setDeviceDraft] = useState<{ id: string | null; text: string }>({
+    id: null,
+    text: '',
+  })
   const [schemeNoteText, setSchemeNoteText] = useState('')
+  const noteText = deviceDraft.id === selectedId ? deviceDraft.text : ''
+  const setNoteText = (text: string) => setDeviceDraft({ id: selectedId, text })
 
   const info = selectedId ? catalog[selectedId] : undefined
   const isAts = info?.kind === 'ats'
@@ -81,7 +87,7 @@ export default function DevicePanel({ selectedId }: Props) {
     const text = noteText.trim()
     if (!text) return
     addNoteAction(text, selectedId)
-    setNoteText('')
+    setDeviceDraft({ id: selectedId, text: '' })
   }
 
   const submitSchemeNote = () => {
