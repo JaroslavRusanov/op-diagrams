@@ -1,45 +1,53 @@
-import { lazy, Suspense, useState } from 'react'
-import OperationalSchemeTab from './operational/OperationalSchemeTab'
-import { can, ROLES, type Role } from './roles'
-import { useAppStore, useRole } from './store'
-import './App.css'
+import { lazy, Suspense, useState } from "react";
+import { can, ROLES, type Role } from "./roles";
+import { useAppStore, useRole } from "./store";
+import "./App.css";
+import FragmentScheme from "./fragment/FragmentScheme";
 
-const Editor = lazy(() => import('./Editor'))
+const Editor = lazy(() => import("./Editor"));
 
-type View = 'scheme' | 'editor'
+type View = "scheme" | "editor";
 
 function App() {
-  const role = useRole()
-  const setRole = useAppStore((state) => state.setRole)
-  const [view, setView] = useState<View>('scheme')
-  const [editorLoaded, setEditorLoaded] = useState(false)
+  const role = useRole();
+  const setRole = useAppStore((state) => state.setRole);
+  const [view, setView] = useState<View>("scheme");
+  const [editorLoaded, setEditorLoaded] = useState(false);
 
-  const canEditStructure = can(role, 'createElement')
-  const activeRole = ROLES.find((item) => item.id === role) ?? ROLES[ROLES.length - 1]
+  const canEditStructure = can(role, "createElement");
+  const activeRole =
+    ROLES.find((item) => item.id === role) ?? ROLES[ROLES.length - 1];
 
   const handleRole = (next: Role) => {
-    setRole(next)
-    if (!can(next, 'createElement')) setView('scheme')
-  }
+    setRole(next);
+    if (!can(next, "createElement")) setView("scheme");
+  };
 
   const openEditor = () => {
-    if (!canEditStructure) return
-    setEditorLoaded(true)
-    setView('editor')
-  }
+    if (!canEditStructure) return;
+    setEditorLoaded(true);
+    setView("editor");
+  };
 
   return (
     <div className="app">
       <header>
         <h1>Оперативные схемы электроустановок</h1>
-        <p>Мнемонические схемы с действительным положением коммутационных аппаратов</p>
+        <p>
+          Мнемонические схемы с действительным положением коммутационных
+          аппаратов
+        </p>
 
-        <div className="role-switcher" role="group" aria-label="Роль пользователя">
+        <div
+          className="role-switcher"
+          role="group"
+          aria-label="Роль пользователя"
+        >
           {ROLES.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={item.id === role ? 'active' : ''}
+              className={item.id === role ? "active" : ""}
               aria-pressed={item.id === role}
               title={item.description}
               onClick={() => handleRole(item.id)}
@@ -58,10 +66,10 @@ function App() {
           type="button"
           role="tab"
           id="tab-scheme"
-          aria-selected={view === 'scheme'}
+          aria-selected={view === "scheme"}
           aria-controls="panel-scheme"
-          className={view === 'scheme' ? 'active' : ''}
-          onClick={() => setView('scheme')}
+          className={view === "scheme" ? "active" : ""}
+          onClick={() => setView("scheme")}
         >
           Схема 10/0,4 кВ
         </button>
@@ -70,9 +78,9 @@ function App() {
             type="button"
             role="tab"
             id="tab-editor"
-            aria-selected={view === 'editor'}
+            aria-selected={view === "editor"}
             aria-controls="panel-editor"
-            className={view === 'editor' ? 'active' : ''}
+            className={view === "editor" ? "active" : ""}
             onClick={openEditor}
           >
             Редактор
@@ -84,10 +92,10 @@ function App() {
         id="panel-scheme"
         role="tabpanel"
         aria-labelledby="tab-scheme"
-        hidden={view !== 'scheme'}
+        hidden={view !== "scheme"}
         className="scheme-sheet"
       >
-        <OperationalSchemeTab />
+        <FragmentScheme />
       </div>
 
       {canEditStructure && (
@@ -95,17 +103,19 @@ function App() {
           id="panel-editor"
           role="tabpanel"
           aria-labelledby="tab-editor"
-          hidden={view !== 'editor'}
+          hidden={view !== "editor"}
         >
           {editorLoaded ? (
-            <Suspense fallback={<p className="editor-loading">Загрузка редактора…</p>}>
+            <Suspense
+              fallback={<p className="editor-loading">Загрузка редактора…</p>}
+            >
               <Editor />
             </Suspense>
           ) : null}
         </div>
       )}
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

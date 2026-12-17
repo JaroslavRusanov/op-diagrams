@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
 import { Group, Layer, Stage, Transformer } from 'react-konva'
 import { DeviceShape } from './devices'
+import SymbolPalette from './fragment/SymbolPalette'
 import { createId } from './utils/id'
 import type {
   BreakerDevice,
@@ -116,7 +117,9 @@ function Editor() {
   const selected = devices.find((d) => d.id === selectedId) ?? null
 
   return (
-    <>
+    <div className="editor-layout">
+      <SymbolPalette />
+      <div className="editor-workspace">
       <div className="palette">
         {(Object.keys(kindLabel) as DeviceKind[]).map((kind) => (
           <button key={kind} type="button" onClick={() => addDevice(kind)}>
@@ -215,7 +218,8 @@ function Editor() {
           </button>
         </div>
       )}
-    </>
+      </div>
+    </div>
   )
 }
 
