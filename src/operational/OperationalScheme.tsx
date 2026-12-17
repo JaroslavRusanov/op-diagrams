@@ -137,6 +137,7 @@ function GroundingMark({ x, y, kind }: { x: number; y: number; kind: GroundingKi
 }
 
 interface SwitchProps {
+  groundingBelow?: boolean
   id: string
   x: number
   y: number
@@ -153,6 +154,7 @@ interface SwitchProps {
 
 /** Коммутационный аппарат: квадрат с ножом; клик — выбор, двойной клик — переключение. */
 function SwitchDevice({
+  groundingBelow = false,
   id,
   x,
   y,
@@ -254,7 +256,13 @@ function SwitchDevice({
       ) : (
         <line x1={x - inner} y1={y} x2={x + inner} y2={y} stroke={color} strokeWidth={LINE} />
       )}
-      {grounding && <GroundingMark x={x - half - 14} y={y} kind={grounding} />}
+      {grounding && (
+        <GroundingMark
+          x={x - (groundingBelow ? 22 : half + 14)}
+          y={groundingBelow ? y + half + 24 : y}
+          kind={grounding}
+        />
+      )}
       {noteCount > 0 && (
         <g pointerEvents="none">
           <circle cx={x - half} cy={y - half} r={8} fill="#f59e0b" />
@@ -697,7 +705,7 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
                     stroke={C04}
                     strokeWidth={LINE}
                   />
-                  <SwitchDevice {...switchProps(fid, fx, FEEDER_BREAKER_Y, C04)} />
+                  <SwitchDevice {...switchProps(fid, fx, FEEDER_BREAKER_Y, C04)} groundingBelow />
                   <text
                     x={fx + 7}
                     y={FEEDER_LABEL_Y}
