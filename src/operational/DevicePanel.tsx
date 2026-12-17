@@ -69,6 +69,10 @@ export default function DevicePanel({ selectedId }: Props) {
     ? (atsOps?.state ?? 'unknown')
     : (devOps?.state ?? 'unknown')
   const grounding = devOps?.grounding ?? null
+  const isOpen = currentState === 'open'
+  // Инвариант: заземление ставится только на отключённый аппарат, а
+  // заземлённый аппарат нельзя включить, пока заземление не снято.
+  const toggleBlockedByGrounding = !isAts && grounding !== null && currentState !== 'closed'
 
   const deviceNotes = selectedId ? notesForDevice(operational, selectedId) : []
   const schemeNotes = operational.notes.filter((note) => !note.deviceId)
@@ -119,11 +123,19 @@ export default function DevicePanel({ selectedId }: Props) {
                 {STATE_LABELS[currentState]}
               </span>
               {canToggle && (
-                <button type="button" className="action-btn" onClick={toggle}>
+                <button
+                  type="button"
+                  className="action-btn"
+                  disabled={toggleBlockedByGrounding}
+                  onClick={toggle}
+                >
                   {currentState === 'closed' ? 'Отключить' : 'Включить'}
                 </button>
               )}
             </div>
+            {canToggle && toggleBlockedByGrounding && (
+              <p className="panel-hint">Сначала снимите заземление, затем включайте аппарат.</p>
+            )}
             {canToggle && (
               <p className="panel-hint">Двойной клик по УГО на схеме тоже переключает.</p>
             )}
@@ -156,6 +168,7 @@ export default function DevicePanel({ selectedId }: Props) {
                   {atsOps ? ATS_POSITION_LABELS[atsOps.position] : '—'}
                 </span>
               )}
+              <p className="panel-hint">Заземление для АВР в модели не предусмотрено.</p>
             </section>
           )}
 
@@ -170,6 +183,7 @@ export default function DevicePanel({ selectedId }: Props) {
                       type="button"
                       className={`toggle-btn${grounding === kind ? ' active' : ''}`}
                       aria-pressed={grounding === kind}
+                      disabled={!isOpen || (grounding !== null && grounding !== kind)}
                       onClick={() =>
                         selectedId && setGrounding(selectedId, grounding === kind ? null : kind)
                       }
@@ -191,6 +205,11 @@ export default function DevicePanel({ selectedId }: Props) {
                 <span className="state-badge">
                   {grounding ? GROUNDING_LABELS[grounding] : 'не установлено'}
                 </span>
+              )}
+              {canGround && !isOpen && (
+                <p className="panel-hint">
+                  Заземление устанавливается только на отключённый аппарат.
+                </p>
               )}
             </section>
           )}

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 
-.PHONY: dev build lint preview
+.PHONY: dev build lint test preview
 
 dev:
 	npm run dev
@@ -10,6 +10,9 @@ build:
 
 lint:
 	npm run lint
+
+test:
+	npm run test
 
 preview:
 	npm run preview

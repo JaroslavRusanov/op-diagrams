@@ -7,6 +7,7 @@
 // изменить структуру: он пишет только в этот документ.
 
 import type { Ats, Cell10kv, RuSection, Scheme } from './types'
+import { createId } from '../utils/id'
 
 /** Состояние коммутационного аппарата на оперативной схеме. */
 export type DeviceState = 'open' | 'closed' | 'reserve' | 'unknown'
@@ -139,9 +140,30 @@ export function getAtsState(
   return operational.ats[atsId]
 }
 
-/** Состояние после переключения: включён ↔ отключён. */
+/**
+ * Состояние после переключения.
+ * Контракт: `closed → open`, а `open`, `unknown` и `reserve` → `closed`
+ * (для `unknown` это ручное задание положения, для `reserve` — ввод резерва).
+ */
 export function nextDeviceState(state: DeviceState): DeviceState {
   return state === 'closed' ? 'open' : 'closed'
+}
+
+/** Заземление допускается только на отключённом аппарате. */
+export function canSetGrounding(
+  device: Pick<DeviceOperationalState, 'state' | 'grounding'>,
+  grounding: GroundingKind | null,
+): boolean {
+  if (grounding === null) return true
+  return device.state === 'open' && device.grounding === null
+}
+
+/** Включение запрещено, пока на аппарате установлено заземление. */
+export function canSetDeviceState(
+  device: Pick<DeviceOperationalState, 'grounding'>,
+  state: DeviceState,
+): boolean {
+  return device.grounding === null || state === 'open'
 }
 
 export function setDeviceState(
@@ -151,7 +173,7 @@ export function setDeviceState(
   now: string = new Date().toISOString(),
 ): OperationalState {
   const device = operational.devices[deviceId]
-  if (!device) return operational
+  if (!device || !canSetDeviceState(device, state)) return operational
   return {
     ...operational,
     updatedAt: now,
@@ -176,7 +198,8 @@ export function setGrounding(
   now: string = new Date().toISOString(),
 ): OperationalState {
   const device = operational.devices[deviceId]
-  if (!device) return operational
+  // АВР живут в operational.ats — заземление для них не моделируется.
+  if (!device || !canSetGrounding(device, grounding)) return operational
   return {
     ...operational,
     updatedAt: now,
@@ -207,8 +230,11 @@ export function addNote(
 ): OperationalState {
   const trimmed = text.trim()
   if (!trimmed) return operational
+  if (deviceId && !operational.devices[deviceId] && !operational.ats[deviceId]) {
+    return operational
+  }
   const note: OperationalNote = {
-    id: crypto.randomUUID(),
+    id: createId(),
     text: trimmed,
     createdAt: now,
     ...(deviceId ? { deviceId } : {}),
@@ -235,4 +261,113 @@ export function removeNote(
 
 export function notesForDevice(operational: OperationalState, deviceId: string): OperationalNote[] {
   return operational.notes.filter((note) => note.deviceId === deviceId)
+}
+
+const DEVICE_STATES: readonly DeviceState[] = ['open', 'closed', 'reserve', 'unknown']
+const GROUNDING_KINDS: readonly GroundingKind[] = ['ЗН', 'ПЗ']
+const ATS_POSITIONS: readonly AtsPosition[] = ['enabled', 'disabled']
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isDeviceState(value: unknown): value is DeviceState {
+  return typeof value === 'string' && (DEVICE_STATES as readonly string[]).includes(value)
+}
+
+function isGroundingKind(value: unknown): value is GroundingKind {
+  return typeof value === 'string' && (GROUNDING_KINDS as readonly string[]).includes(value)
+}
+
+function isAtsPosition(value: unknown): value is AtsPosition {
+  return typeof value === 'string' && (ATS_POSITIONS as readonly string[]).includes(value)
+}
+
+function mergeDeviceEntry(
+  base: DeviceOperationalState,
+  saved: unknown,
+): DeviceOperationalState {
+  if (!isRecord(saved)) return base
+  const state = isDeviceState(saved.state) ? saved.state : base.state
+  const grounding = 'grounding' in saved
+    ? saved.grounding === null
+      ? null
+      : isGroundingKind(saved.grounding)
+        ? saved.grounding
+        : base.grounding
+    : base.grounding
+  // Заземлённый аппарат не может быть включён: старые/битые данные чиним в пользу
+  // безопасного отключённого состояния.
+  const safeState = grounding !== null && state !== 'open' ? 'open' : state
+  return { state: safeState, grounding }
+}
+
+function mergeAtsEntry(base: AtsOperationalState, saved: unknown): AtsOperationalState {
+  if (!isRecord(saved)) return base
+  return {
+    state: isDeviceState(saved.state) ? saved.state : base.state,
+    position: isAtsPosition(saved.position) ? saved.position : base.position,
+  }
+}
+
+function sanitizeNotes(saved: unknown, validDeviceIds: ReadonlySet<string>): OperationalNote[] {
+  if (!Array.isArray(saved)) return []
+  const notes: OperationalNote[] = []
+  const seen = new Set<string>()
+  for (const item of saved) {
+    if (!isRecord(item)) continue
+    if (typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue
+    if (typeof item.text !== 'string' || !item.text.trim()) continue
+    const rawDeviceId = item.deviceId
+    if (rawDeviceId !== undefined) {
+      if (typeof rawDeviceId !== 'string' || !validDeviceIds.has(rawDeviceId)) continue
+    }
+    const note: OperationalNote = {
+      id: item.id,
+      text: item.text.trim(),
+      ...(typeof rawDeviceId === 'string' && rawDeviceId ? { deviceId: rawDeviceId } : {}),
+      ...(typeof item.createdAt === 'string' ? { createdAt: item.createdAt } : {}),
+    }
+    seen.add(note.id)
+    notes.push(note)
+  }
+  return notes
+}
+
+/**
+ * Накладывает сохранённое оперативное состояние на исходное:
+ * - при другом schemeId возвращает исходное состояние;
+ * - мержит каждую запись аппарата/АВР по id, сохраняя новые поля из структуры;
+ * - отбрасывает записи удалённых аппаратов и «осиротевшие» заметки;
+ * - восстанавливает инвариант «заземлённый аппарат отключён».
+ */
+export function mergeOperationalState(current: OperationalState, saved: unknown): OperationalState {
+  if (!isRecord(saved) || saved.schemeId !== current.schemeId) return current
+  const savedDevices = isRecord(saved.devices) ? saved.devices : {}
+  const savedAts = isRecord(saved.ats) ? saved.ats : {}
+
+  const devices: Record<string, DeviceOperationalState> = {}
+  for (const id of Object.keys(current.devices)) {
+    const base = current.devices[id]
+    devices[id] = mergeDeviceEntry(base, savedDevices[id])
+  }
+
+  const ats: Record<string, AtsOperationalState> = {}
+  for (const id of Object.keys(current.ats)) {
+    const base = current.ats[id]
+    ats[id] = mergeAtsEntry(base, savedAts[id])
+  }
+
+  const validDeviceIds = new Set([...Object.keys(devices), ...Object.keys(ats)])
+  const notes = sanitizeNotes(saved.notes, validDeviceIds)
+  const updatedAt = typeof saved.updatedAt === 'string' ? saved.updatedAt : current.updatedAt
+
+  return {
+    schemaVersion: current.schemaVersion,
+    schemeId: current.schemeId,
+    updatedAt,
+    devices,
+    ats,
+    notes,
+  }
 }

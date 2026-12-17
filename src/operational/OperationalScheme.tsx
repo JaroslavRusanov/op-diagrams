@@ -2,25 +2,20 @@
 // оперативного состояния (`operational`) в сторе.
 //
 // Взаимодействие:
-// - одиночный клик — выбрать аппарат (для панели справа), доступно всем ролям;
-// - двойной клик (или Space с клавиатуры) — переключить положение аппарата,
-//   если роль имеет право `toggleDevice`;
-// - цвет линий/УГО — по классу напряжения (ГОСТ Р 56303-2014):
+// - каждый аппарат доступен с клавиатуры (role=button, Tab, Enter/пробел):
+//   клик/Enter — выбрать аппарат для панели справа (все роли);
+// - двойной клик / пробел при роли с правом `toggleDevice` — переключить
+//   положение;
+// - цвета линий и УГО — по классу напряжения (ГОСТ Р 56303-2014):
 //   10 кВ — фиолетовый #6600CC, 0,4 кВ — серый #7F7F7F;
 // - положение аппарата — ориентацией ножа: вертикальный нож — включён,
-//   горизонтальный — отключён.
+//   горизонтальный — отключён; пунктирная рамка — положение не задано.
 
 import { useMemo } from 'react'
-import {
-  buildDeviceCatalog,
-  nextDeviceState,
-  operationalId,
-  type Cell10kv,
-  type DeviceState,
-  type GroundingKind,
-  type RuSection,
-} from '../scheme'
+import { buildDeviceCatalog, nextDeviceState, operationalId } from '../scheme'
+import type { Cell10kv, DeviceState, GroundingKind, RuSection } from '../scheme'
 import { useAppStore, useCan, useOperational } from '../store'
+import TitleBlock from './TitleBlock'
 
 const C10 = '#6600CC' // 10 кВ — фиолетовый (ГОСТ Р 56303-2014, табл. 1)
 const C04 = '#7F7F7F' // ниже 3 кВ — серый
@@ -29,16 +24,37 @@ const FONT = 'Arial, Helvetica, sans-serif'
 const LINE = 3.2
 
 const VB_W = 2240
-const VB_H = 1000
+const VB_H = 1480
+const FRAME = 20
+const TOP_Y = 44
 const S1_Y = 112
 const S2_Y = 160
-const RU_BUS_Y = 560
+const S1_BUS_X1 = 40
+const S1_BUS_X2 = 1710
+const S2_BUS_X1 = 760
+const S2_BUS_X2 = 2200
+const JUMP_R = 11
+const ATS_X = 1130
 const CELL_BREAKER_Y = 235
 const TRANSFORMER_TOP_Y = 362
 const TRANSFORMER_BOTTOM_Y = 422
 const TRANSFORMER_R = 30
 const MAIN_BREAKER_Y = 485
+const RU_BUS_Y = 560
 const FEEDER_BREAKER_Y = 622
+const FEEDER_LINE_END = 686
+const FEEDER_LABEL_Y = 692
+
+/** Единый размер УГО коммутационного аппарата на всём листе. */
+const SWITCH_SIZE = 30
+/** Зона попадания чуть больше УГО, но меньше шага фидеров (44 px). */
+const SWITCH_HIT = 38
+
+// Основная надпись 185 × 70 мм при масштабе 4 px/мм.
+const TITLE_W = 740
+const TITLE_H = 280
+const TITLE_X = VB_W - FRAME - TITLE_W
+const TITLE_Y = VB_H - FRAME - TITLE_H
 
 /** Колонки РУ 0,4 кВ (слева направо РУ1…РУ4), к ним привязаны трансформаторы. */
 const RU_COLUMN_X: Record<string, number> = {
@@ -71,12 +87,31 @@ const BUS_LABELS: Record<string, string> = {
   'RTP.10.S2': '2с.ш. 10 кВ',
 }
 
-function shortLabel(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+const STATE_WORDS: Record<DeviceState, string> = {
+  closed: 'включён',
+  open: 'отключён',
+  reserve: 'резерв',
+  unknown: 'положение не задано',
 }
 
 function formatPower(powerKva: number): string {
   return `${(powerKva / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} МВА`
+}
+
+/** Шина с «прыжками» (дугами вверх) в точках пересечения с несоединёнными ЛЭС. */
+function busPath(x1: number, x2: number, y: number, crosses: number[]): string {
+  const points = [...crosses].sort((a, b) => a - b)
+  let d = `M ${x1} ${y}`
+  for (const x of points) {
+    if (x - JUMP_R <= x1 || x + JUMP_R >= x2) continue
+    d += ` L ${x - JUMP_R} ${y} A ${JUMP_R} ${JUMP_R} 0 0 1 ${x + JUMP_R} ${y}`
+  }
+  d += ` L ${x2} ${y}`
+  return d
+}
+
+function TapDot({ x, y }: { x: number; y: number }) {
+  return <circle cx={x} cy={y} r={4.5} fill="#ffffff" pointerEvents="none" />
 }
 
 function GroundingMark({ x, y, kind }: { x: number; y: number; kind: GroundingKind }) {
@@ -86,7 +121,15 @@ function GroundingMark({ x, y, kind }: { x: number; y: number; kind: GroundingKi
       <line x1={x - 8} y1={y + 10} x2={x + 8} y2={y + 10} stroke={INK} strokeWidth={2.4} />
       <line x1={x - 5} y1={y + 14} x2={x + 5} y2={y + 14} stroke={INK} strokeWidth={2.4} />
       <line x1={x - 2} y1={y + 18} x2={x + 2} y2={y + 18} stroke={INK} strokeWidth={2.4} />
-      <text x={x} y={y - 8} textAnchor="middle" fontFamily={FONT} fontSize={12} fontWeight={700} fill="#b91c1c">
+      <text
+        x={x}
+        y={y - 8}
+        textAnchor="middle"
+        fontFamily={FONT}
+        fontSize={12}
+        fontWeight={700}
+        fill={INK}
+      >
         {kind}
       </text>
     </g>
@@ -97,23 +140,15 @@ interface SwitchProps {
   id: string
   x: number
   y: number
-  size?: number
   color: string
   state: DeviceState
   grounding: GroundingKind | null
   noteCount: number
   selected: boolean
-  interactive: boolean
+  toggleable: boolean
   label: string
   onSelect: (id: string) => void
   onToggle: (id: string) => void
-}
-
-const STATE_WORDS: Record<DeviceState, string> = {
-  closed: 'включён',
-  open: 'отключён',
-  reserve: 'резерв',
-  unknown: 'положение не задано',
 }
 
 /** Коммутационный аппарат: квадрат с ножом; клик — выбор, двойной клик — переключение. */
@@ -121,30 +156,31 @@ function SwitchDevice({
   id,
   x,
   y,
-  size = 36,
   color,
   state,
   grounding,
   noteCount,
   selected,
-  interactive,
+  toggleable,
   label,
   onSelect,
   onToggle,
 }: SwitchProps) {
-  const half = size / 2
+  const half = SWITCH_SIZE / 2
+  const hitHalf = SWITCH_HIT / 2
   const closed = state === 'closed'
   const unknown = state === 'unknown'
   const muted = state === 'reserve'
   const inner = half * 0.55
-  const hit = Math.max(size + 22, 52)
+  const stateWord = STATE_WORDS[state]
+  const stateText = grounding ? `${stateWord}, заземление ${grounding}` : stateWord
 
   return (
     <g
-      className={`scheme-device${selected ? ' selected' : ''}${interactive ? ' interactive' : ''}`}
-      role={interactive ? 'button' : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? `${label}: ${STATE_WORDS[state]}` : undefined}
+      className={`scheme-device${selected ? ' selected' : ''}${toggleable ? ' interactive' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${label}: ${stateText}`}
       opacity={muted ? 0.55 : unknown ? 0.8 : 1}
       onClick={(event) => {
         event.stopPropagation()
@@ -152,37 +188,37 @@ function SwitchDevice({
       }}
       onDoubleClick={(event) => {
         event.stopPropagation()
-        if (interactive) onToggle(id)
+        if (toggleable) onToggle(id)
       }}
       onKeyDown={(event) => {
-        if (!interactive) return
         if (event.key === 'Enter') {
           event.preventDefault()
           onSelect(id)
         } else if (event.key === ' ') {
           event.preventDefault()
-          onToggle(id)
+          if (toggleable) onToggle(id)
+          else onSelect(id)
         }
       }}
     >
       <title>
-        {label}
-        {interactive ? ' — двойной клик переключает положение' : ''}
+        {label}: {stateText}
+        {toggleable ? ' — двойной клик переключает положение' : ''}
       </title>
       <rect
-        x={x - hit / 2}
-        y={y - hit / 2}
-        width={hit}
-        height={hit}
+        x={x - hitHalf}
+        y={y - hitHalf}
+        width={SWITCH_HIT}
+        height={SWITCH_HIT}
         fill="transparent"
         pointerEvents="all"
       />
       {selected && (
         <rect
-          x={x - hit / 2}
-          y={y - hit / 2}
-          width={hit}
-          height={hit}
+          x={x - hitHalf}
+          y={y - hitHalf}
+          width={SWITCH_HIT}
+          height={SWITCH_HIT}
           rx={8}
           fill="none"
           stroke="#2563eb"
@@ -193,10 +229,10 @@ function SwitchDevice({
       )}
       <rect
         className="focus-ring"
-        x={x - hit / 2}
-        y={y - hit / 2}
-        width={hit}
-        height={hit}
+        x={x - hitHalf}
+        y={y - hitHalf}
+        width={SWITCH_HIT}
+        height={SWITCH_HIT}
         rx={8}
         fill="none"
         stroke="#2563eb"
@@ -206,8 +242,8 @@ function SwitchDevice({
       <rect
         x={x - half}
         y={y - half}
-        width={size}
-        height={size}
+        width={SWITCH_SIZE}
+        height={SWITCH_SIZE}
         fill="#ffffff"
         stroke={color}
         strokeWidth={LINE}
@@ -229,7 +265,7 @@ function SwitchDevice({
             fontFamily={FONT}
             fontSize={11}
             fontWeight={700}
-            fill="#ffffff"
+            fill={INK}
           >
             {noteCount}
           </text>
@@ -277,42 +313,58 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
     if (transformer) return columnOf(transformer.toBusbar)
     return CELL_X[cell.id] ?? 0
   }
+  const cellBusY = (cell: Cell10kv) => (cell.busbar === 'RTP.10.S2' ? S2_Y : S1_Y)
 
   const sectionX = (section: RuSection) => {
     const transformer = scheme.transformers.find((item) => item.toBusbar === section.busbar)
     return transformer ? columnOf(transformer.toBusbar) : columnOf(section.busbar)
   }
 
-  const switchProps = (id: string, x: number, y: number, color: string, size = 30) => ({
+  // Пересечения ячеек 1-й секции с шиной 2-й секции: на шине 2с.ш. рисуем «прыжки».
+  const s2Crossings = scheme.cells10kv
+    .filter((cell) => cell.busbar !== 'RTP.10.S2')
+    .map((cell) => cellX(cell))
+    .filter((x) => x > S2_BUS_X1 + JUMP_R && x < S2_BUS_X2 - JUMP_R)
+
+  const switchProps = (id: string, x: number, y: number, color: string) => ({
     id,
     x,
     y,
-    size,
     color,
     state: deviceState(id),
     grounding: groundingOf(id),
     noteCount: noteCount(id),
     selected: selectedId === id,
-    interactive: canToggle,
+    toggleable: canToggle,
     label: labelOf(id),
     onSelect,
     onToggle: toggle,
   })
 
+  const transformerLabel = (cell: Cell10kv) => `${cell.number} · ${cell.name}`
+
   return (
     <svg
       viewBox={`0 0 ${VB_W} ${VB_H}`}
       className="operational-svg"
-      role={canToggle ? 'group' : 'img'}
-      aria-label="Оперативная схема РТП-3100: шины 10 кВ, ячейки, трансформаторы, РУ 0,4 кВ"
+      role="group"
+      aria-label="Оперативная схема РТП-3100: шины 10 кВ, ячейки, АВР, трансформаторы, РУ 0,4 кВ"
       onClick={() => onSelect('')}
     >
       <rect x={0} y={0} width={VB_W} height={VB_H} fill="#ffffff" />
-      <rect x={16} y={16} width={VB_W - 32} height={VB_H - 32} rx={6} fill="none" stroke="#e2e8f0" />
+      <rect
+        x={FRAME}
+        y={FRAME}
+        width={VB_W - FRAME * 2}
+        height={VB_H - FRAME * 2}
+        fill="none"
+        stroke={INK}
+        strokeWidth={2}
+      />
 
       <text
         x={VB_W / 2}
-        y={40}
+        y={46}
         textAnchor="middle"
         fontFamily={FONT}
         fontSize={26}
@@ -322,67 +374,107 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
         Оперативная схема РТП-3100 · 10/0,4 кВ
       </text>
 
-      {/* Шины 10 кВ */}
-      <rect x={40} y={S1_Y - 5} width={VB_W - 80} height={10} rx={2} fill={C10} />
-      <rect x={40} y={S2_Y - 5} width={VB_W - 80} height={10} rx={2} fill={C10} />
-      <text x={46} y={S1_Y - 14} fontFamily={FONT} fontSize={20} fontWeight={700} fill={INK}>
-        {BUS_LABELS['RTP.10.S1'] ?? '1с.ш. 10 кВ'}
-      </text>
-      <text x={46} y={S2_Y - 14} fontFamily={FONT} fontSize={20} fontWeight={700} fill={INK}>
-        {BUS_LABELS['RTP.10.S2'] ?? '2с.ш. 10 кВ'}
-      </text>
-
-      {/* Ячейки 10 кВ */}
-      {scheme.cells10kv.map((cell) => {
-        const x = cellX(cell)
-        const yBus = cell.busbar === 'RTP.10.S2' ? S2_Y : S1_Y
-        const id = operationalId.cell(cell.id)
-        const transformer = transformerByCell.get(cell.id)
-        const isTransformer = Boolean(transformer)
-        const isIncomer = cell.kind === 'incomer'
-        const hasDevice = cell.device !== '—'
-
-        if (isIncomer) {
-          const alignEnd = x > VB_W - 300
+      {/* 1. Линии ячеек 10 кВ и АВР (до шин, чтобы «прыжки» шин были поверх) */}
+      <g>
+        {scheme.cells10kv.map((cell) => {
+          const x = cellX(cell)
+          const busY = cellBusY(cell)
+          if (cell.kind === 'incomer') {
+            return (
+              <line
+                key={cell.id}
+                x1={x}
+                y1={TOP_Y}
+                x2={x}
+                y2={busY - 5}
+                stroke={C10}
+                strokeWidth={LINE}
+              />
+            )
+          }
+          const endY = transformerByCell.has(cell.id)
+            ? TRANSFORMER_TOP_Y - TRANSFORMER_R
+            : 320
           return (
-            <g key={cell.id}>
-              <line x1={x} y1={28} x2={x} y2={yBus} stroke={C10} strokeWidth={LINE} />
-              {hasDevice && <SwitchDevice {...switchProps(id, x, 70, C10)} />}
-              <text
-                x={alignEnd ? x - 20 : x + 20}
-                y={58}
-                textAnchor={alignEnd ? 'end' : 'start'}
-                fontFamily={FONT}
-                fontSize={20}
-                fontWeight={700}
-                fill={INK}
-              >
-                {cell.number} · {shortLabel(cell.name, 16)}
-              </text>
-              <text
-                x={alignEnd ? x - 20 : x + 20}
-                y={76}
-                textAnchor={alignEnd ? 'end' : 'start'}
-                fontFamily={FONT}
-                fontSize={16}
-                fill="#4b5563"
-              >
-                {cell.device} · ввод 10 кВ
-              </text>
-            </g>
+            <line
+              key={cell.id}
+              x1={x}
+              y1={busY + 5}
+              x2={x}
+              y2={endY}
+              stroke={C10}
+              strokeWidth={LINE}
+            />
           )
-        }
+        })}
+        {scheme.ats.map((item) => (
+          <line
+            key={item.id}
+            x1={ATS_X}
+            y1={S1_Y + 5}
+            x2={ATS_X}
+            y2={S2_Y - 5}
+            stroke={C10}
+            strokeWidth={LINE}
+          />
+        ))}
+      </g>
 
-        const endY = isTransformer ? TRANSFORMER_TOP_Y - TRANSFORMER_R : 320
-        return (
-          <g key={cell.id}>
-            <line x1={x} y1={yBus + 5} x2={x} y2={endY} stroke={C10} strokeWidth={LINE} />
-            {hasDevice && <SwitchDevice {...switchProps(id, x, CELL_BREAKER_Y, C10)} />}
-            {isTransformer ? (
-              <>
+      {/* 2. Шины 10 кВ: 1с.ш. и 2с.ш. с «прыжками» на пересечениях с ячейками 1-й секции */}
+      <g>
+        <path
+          d={busPath(S1_BUS_X1, S1_BUS_X2, S1_Y, [])}
+          fill="none"
+          stroke={C10}
+          strokeWidth={10}
+        />
+        <path
+          d={busPath(S2_BUS_X1, S2_BUS_X2, S2_Y, s2Crossings)}
+          fill="none"
+          stroke={C10}
+          strokeWidth={10}
+        />
+        <text
+          x={S1_BUS_X2 - 10}
+          y={S1_Y - 14}
+          textAnchor="end"
+          fontFamily={FONT}
+          fontSize={20}
+          fontWeight={700}
+          fill={INK}
+        >
+          {BUS_LABELS['RTP.10.S1'] ?? '1с.ш. 10 кВ'}
+        </text>
+        <text
+          x={S2_BUS_X1 + 10}
+          y={S2_Y - 14}
+          fontFamily={FONT}
+          fontSize={20}
+          fontWeight={700}
+          fill={INK}
+        >
+          {BUS_LABELS['RTP.10.S2'] ?? '2с.ш. 10 кВ'}
+        </text>
+      </g>
+
+      {/* 3. Аппараты и подписи ячеек 10 кВ, белые точки отпаек от шин */}
+      <g>
+        {scheme.cells10kv.map((cell) => {
+          const x = cellX(cell)
+          const busY = cellBusY(cell)
+          const id = operationalId.cell(cell.id)
+          const transformer = transformerByCell.get(cell.id)
+          const hasDevice = cell.device !== '—'
+
+          if (cell.kind === 'incomer') {
+            const alignEnd = x > VB_W - 300
+            return (
+              <g key={cell.id}>
+                {hasDevice && <SwitchDevice {...switchProps(id, x, 70, C10)} />}
                 <text
-                  x={x + 24}
-                  y={CELL_BREAKER_Y - 6}
+                  x={alignEnd ? x - 26 : x + 26}
+                  y={58}
+                  textAnchor={alignEnd ? 'end' : 'start'}
                   fontFamily={FONT}
                   fontSize={20}
                   fontWeight={700}
@@ -391,71 +483,104 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
                   {cell.number} · {cell.name}
                 </text>
                 <text
-                  x={x + 24}
-                  y={CELL_BREAKER_Y + 12}
+                  x={alignEnd ? x - 26 : x + 26}
+                  y={78}
+                  textAnchor={alignEnd ? 'end' : 'start'}
                   fontFamily={FONT}
-                  fontSize={15}
-                  fill="#4b5563"
+                  fontSize={16}
+                  fill={INK}
                 >
-                  10 кВ · {cell.device}
+                  {cell.device} · ввод 10 кВ
                 </text>
-              </>
-            ) : (
+                <TapDot x={x} y={busY} />
+              </g>
+            )
+          }
+
+          return (
+            <g key={cell.id}>
+              {hasDevice && (
+                <SwitchDevice {...switchProps(id, x, CELL_BREAKER_Y, C10)} />
+              )}
+              {transformer ? (
+                <>
+                  <text
+                    x={x + 24}
+                    y={CELL_BREAKER_Y - 6}
+                    fontFamily={FONT}
+                    fontSize={20}
+                    fontWeight={700}
+                    fill={INK}
+                  >
+                    {transformerLabel(cell)}
+                  </text>
+                  <text
+                    x={x + 24}
+                    y={CELL_BREAKER_Y + 12}
+                    fontFamily={FONT}
+                    fontSize={15}
+                    fill={INK}
+                  >
+                    10 кВ · {cell.device}
+                  </text>
+                </>
+              ) : (
+                <text
+                  x={x + 8}
+                  y={326}
+                  transform={`rotate(-90 ${x + 8} 326)`}
+                  textAnchor="end"
+                  fontFamily={FONT}
+                  fontSize={17}
+                  fill={INK}
+                  opacity={hasDevice ? 1 : 0.6}
+                >
+                  {cell.number} · {cell.name}
+                </text>
+              )}
+              <TapDot x={x} y={busY} />
+            </g>
+          )
+        })}
+
+        {scheme.ats.map((item) => {
+          const id = operationalId.ats(item.id)
+          const y = (S1_Y + S2_Y) / 2
+          return (
+            <g key={item.id}>
+              <SwitchDevice
+                {...switchProps(id, ATS_X, y, C10)}
+                state={operational.ats[id]?.state ?? 'unknown'}
+              />
               <text
-                x={x + 8}
-                y={326}
-                transform={`rotate(-90 ${x + 8} 326)`}
+                x={ATS_X - 22}
+                y={y - 2}
                 textAnchor="end"
                 fontFamily={FONT}
-                fontSize={19}
+                fontSize={18}
+                fontWeight={700}
                 fill={INK}
-                opacity={hasDevice ? 1 : 0.6}
               >
-                {cell.number} · {shortLabel(cell.name, 18)}
+                {item.name.includes('АВР') ? item.name : `АВР 10 кВ · ${item.name}`}
               </text>
-            )}
-          </g>
-        )
-      })}
+              <text
+                x={ATS_X - 22}
+                y={y + 15}
+                textAnchor="end"
+                fontFamily={FONT}
+                fontSize={14}
+                fill={INK}
+              >
+                {item.device}
+              </text>
+              <TapDot x={ATS_X} y={S1_Y} />
+              <TapDot x={ATS_X} y={S2_Y} />
+            </g>
+          )
+        })}
+      </g>
 
-      {/* АВР 10 кВ между секциями шин */}
-      {scheme.ats.map((item) => {
-        const id = operationalId.ats(item.id)
-        const x = 1130
-        const y = (S1_Y + S2_Y) / 2
-        return (
-          <g key={item.id}>
-            <line x1={x} y1={S1_Y} x2={x} y2={S2_Y} stroke={C10} strokeWidth={LINE} />
-            <SwitchDevice
-              {...switchProps(id, x, y, C10, 28)}
-              state={operational.ats[id]?.state ?? 'unknown'}
-            />
-            <text
-              x={x - 22}
-              y={y - 2}
-              textAnchor="end"
-              fontFamily={FONT}
-              fontSize={18}
-              fontWeight={700}
-              fill={INK}
-            >
-              {item.name.includes('АВР') ? item.name : `АВР 10 кВ · ${item.name}`}
-            </text>
-            <text
-              x={x - 22}
-              y={y + 15}
-              textAnchor="end"
-              fontFamily={FONT}
-              fontSize={14}
-              fill="#4b5563"
-            >
-              {item.device}
-            </text>
-          </g>
-        )
-      })}
-
-      {/* Трансформаторы и связи к шинам 0,4 кВ */}
+      {/* 4. Трансформаторы и связи к шинам 0,4 кВ */}
       {scheme.transformers.map((item) => {
         const x = columnOf(item.toBusbar)
         return (
@@ -484,17 +609,30 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
               stroke={C04}
               strokeWidth={LINE}
             />
-            <text x={x + 40} y={TRANSFORMER_TOP_Y + 4} fontFamily={FONT} fontSize={19} fontWeight={700} fill={INK}>
+            <text
+              x={x + 40}
+              y={TRANSFORMER_TOP_Y + 4}
+              fontFamily={FONT}
+              fontSize={19}
+              fontWeight={700}
+              fill={INK}
+            >
               {item.name} · {formatPower(item.powerKva)}
             </text>
-            <text x={x + 40} y={TRANSFORMER_TOP_Y + 23} fontFamily={FONT} fontSize={14} fill="#4b5563">
+            <text
+              x={x + 40}
+              y={TRANSFORMER_TOP_Y + 23}
+              fontFamily={FONT}
+              fontSize={14}
+              fill={INK}
+            >
               {item.model}
             </text>
           </g>
         )
       })}
 
-      {/* РУ 0,4 кВ: шина, вводной АВ, секционный выключатель, фидеры */}
+      {/* 5. РУ 0,4 кВ: шина, вводной АВ, секционный выключатель, фидеры */}
       {scheme.ruSections.map((section) => {
         const cx = sectionX(section)
         const busFrom = cx - 196
@@ -504,15 +642,37 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
 
         return (
           <g key={section.id}>
-            <rect x={busFrom} y={RU_BUS_Y - 4} width={busTo - busFrom} height={8} rx={2} fill={C04} />
-            <text x={busFrom} y={RU_BUS_Y - 18} fontFamily={FONT} fontSize={21} fontWeight={700} fill={INK}>
+            <rect
+              x={busFrom}
+              y={RU_BUS_Y - 4}
+              width={busTo - busFrom}
+              height={8}
+              rx={2}
+              fill={C04}
+            />
+            <TapDot x={cx} y={RU_BUS_Y} />
+            <text
+              x={busFrom}
+              y={RU_BUS_Y - 18}
+              fontFamily={FONT}
+              fontSize={21}
+              fontWeight={700}
+              fill={INK}
+            >
               {section.name}
             </text>
-            <text x={busTo} y={RU_BUS_Y - 18} textAnchor="end" fontFamily={FONT} fontSize={15} fill="#4b5563">
+            <text
+              x={busTo}
+              y={RU_BUS_Y - 18}
+              textAnchor="end"
+              fontFamily={FONT}
+              fontSize={15}
+              fill={INK}
+            >
               {section.mainBreaker.ratingA} А
             </text>
 
-            <SwitchDevice {...switchProps(mainId, cx, MAIN_BREAKER_Y, C04, 32)} />
+            <SwitchDevice {...switchProps(mainId, cx, MAIN_BREAKER_Y, C04)} />
             <text
               x={cx + 24}
               y={MAIN_BREAKER_Y + 5}
@@ -526,38 +686,38 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
             {section.feeders.map((feeder, index) => {
               const fx = feedersX[index]
               const fid = operationalId.feeder(section.id, feeder.n)
-              const label = `${feeder.n} · ${shortLabel(feeder.label, 28)}`
+              const label = `${feeder.n} · ${feeder.label}`
               return (
                 <g key={feeder.n}>
                   <line
                     x1={fx}
-                    y1={RU_BUS_Y + 4}
+                    y1={RU_BUS_Y + 5}
                     x2={fx}
-                    y2={686}
+                    y2={FEEDER_LINE_END}
                     stroke={C04}
                     strokeWidth={LINE}
                   />
-                  <SwitchDevice {...switchProps(fid, fx, FEEDER_BREAKER_Y, C04, 32)} />
+                  <SwitchDevice {...switchProps(fid, fx, FEEDER_BREAKER_Y, C04)} />
                   <text
                     x={fx + 7}
-                    y={692}
-                    transform={`rotate(-90 ${fx + 7} 692)`}
+                    y={FEEDER_LABEL_Y}
+                    transform={`rotate(-90 ${fx + 7} ${FEEDER_LABEL_Y})`}
                     textAnchor="end"
                     fontFamily={FONT}
-                    fontSize={19}
+                    fontSize={17}
                     fill={INK}
                   >
                     {label}
                   </text>
+                  <TapDot x={fx} y={RU_BUS_Y} />
                 </g>
               )
             })}
-
           </g>
         )
       })}
 
-      {/* Секционные выключатели СР НН между парами РУ (РУ1–РУ2, РУ3–РУ4) */}
+      {/* 6. Секционные выключатели СР НН между парами РУ (РУ1–РУ2, РУ3–РУ4) */}
       {[0, 2].map((index) => {
         const left = scheme.ruSections[index]
         const right = scheme.ruSections[index + 1]
@@ -571,9 +731,16 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
         const rightId = operationalId.sectionBreaker(right.id)
         return (
           <g key={`${left.id}-${right.id}`}>
-            <line x1={leftEnd} y1={RU_BUS_Y} x2={rightStart} y2={RU_BUS_Y} stroke={C04} strokeWidth={6} />
-            <SwitchDevice {...switchProps(leftId, leftX, RU_BUS_Y, C04, 30)} />
-            <SwitchDevice {...switchProps(rightId, rightX, RU_BUS_Y, C04, 30)} />
+            <line
+              x1={leftEnd}
+              y1={RU_BUS_Y}
+              x2={rightStart}
+              y2={RU_BUS_Y}
+              stroke={C04}
+              strokeWidth={6}
+            />
+            <SwitchDevice {...switchProps(leftId, leftX, RU_BUS_Y, C04)} />
+            <SwitchDevice {...switchProps(rightId, rightX, RU_BUS_Y, C04)} />
             <text
               x={leftX}
               y={RU_BUS_Y + 38}
@@ -598,6 +765,36 @@ export default function OperationalScheme({ selectedId, onSelect }: Props) {
         )
       })}
 
+      {/* 7. Пояснения к нестандартизованным обозначениям — над основной надписью */}
+      <g fontFamily={FONT} fill={INK}>
+        <text x={TITLE_X + 12} y={1046} fontSize={13} fontWeight={700}>
+          Пояснения:
+        </text>
+        <text x={TITLE_X + 12} y={1065} fontSize={12}>
+          Цвет — класс напряжения: 10 кВ — фиолетовый, 0,4 кВ — серый.
+        </text>
+        <text x={TITLE_X + 12} y={1083} fontSize={12}>
+          Положение: нож вертикально — включён, горизонтально — отключён; пунктир — не задано.
+        </text>
+        <text x={TITLE_X + 12} y={1101} fontSize={12}>
+          Заземление: ЗН — заземляющий нож, ПЗ — переносное заземление (только на отключённом
+          аппарате).
+        </text>
+        <text x={TITLE_X + 12} y={1119} fontSize={12}>
+          Белые точки — отпайки от шин; дуга на шине — «прыжок» через несоединённую линию.
+        </text>
+        <text x={TITLE_X + 12} y={1137} fontSize={12}>
+          Показана РТП-3100; ТП-3101…3106 есть в модели, но на лист не выведены.
+        </text>
+      </g>
+
+      {/* 8. Основная надпись (штамп) в правом нижнем углу листа */}
+      <TitleBlock
+        x={TITLE_X}
+        y={TITLE_Y}
+        object={`РТП-3100 · ${scheme.meta.object}`}
+        organization={scheme.meta.organization}
+      />
     </svg>
   )
 }

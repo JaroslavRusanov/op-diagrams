@@ -18,6 +18,7 @@ import { initialOperationalState, scheme as sourceScheme } from '../scheme'
 import type { Scheme } from '../scheme'
 import {
   addNote,
+  mergeOperationalState,
   removeNote,
   setAtsState,
   setDeviceState,
@@ -71,6 +72,8 @@ export const useAppStore = create<AppState>()(
 
       setGrounding: (deviceId, grounding) => {
         if (!can(get().role, 'setGrounding')) return
+        // Заземление моделируется только для аппаратов; для АВР — no-op.
+        if (!get().operational.devices[deviceId]) return
         set((state) => ({ operational: setGrounding(state.operational, deviceId, grounding) }))
       },
 
@@ -104,20 +107,13 @@ export const useAppStore = create<AppState>()(
       version: 1,
       // Структура схемы не персистится: она приходит из scheme/.
       partialize: (state) => ({ operational: state.operational }),
-      // Сохранённое состояние накладываем на исходное: новые аппараты из
-      // структуры получают начальные значения, а не пропадают из стора.
+      // Сохранённое состояние накладываем на исходное по каждому аппарату:
+      // новые аппараты и поля из структуры сохраняются, удалённые — отбрасываются.
       merge: (persisted, current) => {
-        const saved = (persisted as { operational?: OperationalState } | undefined)?.operational
-        if (!saved || saved.schemeId !== current.operational.schemeId) return current
+        const saved = (persisted as { operational?: unknown } | undefined)?.operational
         return {
           ...current,
-          operational: {
-            ...current.operational,
-            ...saved,
-            devices: { ...current.operational.devices, ...saved.devices },
-            ats: { ...current.operational.ats, ...saved.ats },
-            notes: Array.isArray(saved.notes) ? saved.notes : current.operational.notes,
-          },
+          operational: mergeOperationalState(current.operational, saved),
         }
       },
     },
