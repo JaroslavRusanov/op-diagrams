@@ -1,4 +1,39 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "skills": ["./skills"]
+  "skills": ["./skills"],
+  "model": "openai/gpt-6-luna",
+  "default_agent": "quick",
+  "agents": {
+    "build": {
+      "disabled": true
+    },
+    "plan": {
+      "disabled": true
+    },
+    "general": {
+      "disabled": true
+    }
+  },
+  "permissions": [
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git push*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git commit*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm *",
+      "effect": "ask"
+    }
+  ]
 }
