@@ -1,0 +1,132 @@
+export type Point = { x: number; y: number }
+export type PortRef = { deviceId: string; portId: string }
+type Base = { id: string; name: string; position: Point; voltageKv: 10 }
+export type Device =
+  | (Base & { kind: 'busbar'; length: number; taps: { id: string; offset: number }[] })
+  | (Base & { kind: 'breaker'; normalPosition: 'open' | 'closed' })
+  | (Base & { kind: 'disconnector'; normalPosition: 'open' | 'closed' })
+  | (Base & { kind: 'automaticBreaker'; normalPosition: 'open' | 'closed' })
+  | (Base & { kind: 'carriage'; normalPosition: 'open' | 'closed'; carriagePosition: 'work' | 'repair' | 'test' })
+  | (Base & { kind: 'transformer' })
+export type Connection = {
+  id: string
+  from: PortRef
+  to: PortRef
+  route: { mode: 'auto' } | { mode: 'manual'; via: Point[] }
+}
+export type Document = { schemaVersion: '1.0'; id: string; name: string; devices: Device[]; connections: Connection[] }
+
+export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: 'Новая схема', devices: [], connections: [] })
+
+export function portPosition(device: Device, portId: string): Point | null {
+  if (device.kind === 'busbar') {
+    const tap = device.taps.find(item => item.id === portId)
+    return tap ? { x: device.position.x + tap.offset, y: device.position.y } : null
+  }
+  if (portId !== 'top' && portId !== 'bottom') return null
+  return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? (device.kind === 'transformer' ? 20 : 10) : 0) }
+}
+
+export function resolvePort(doc: Document, ref: PortRef): Point | null {
+  const device = doc.devices.find(item => item.id === ref.deviceId)
+  return device ? portPosition(device, ref.portId) : null
+}
+
+export function portVoltage(doc: Document, ref: PortRef): number | null {
+  const device = doc.devices.find(item => item.id === ref.deviceId)
+  if (!device || !portPosition(device, ref.portId)) return null
+  return device.kind === 'transformer' && ref.portId === 'bottom' ? 0.4 : device.voltageKv
+}
+
+function appendOrthogonal(points: Point[], target: Point) {
+  const last = points[points.length - 1]
+  if (last.x !== target.x && last.y !== target.y) points.push({ x: target.x, y: last.y })
+  if (last.x !== target.x || last.y !== target.y) points.push(target)
+}
+
+export function routePoints(start: Point, end: Point, route: Connection['route']): Point[] {
+  const points = [start]
+  if (route.mode === 'manual') {
+    for (const point of route.via) appendOrthogonal(points, point)
+  }
+  if (route.mode === 'auto' && start.x !== end.x && start.y !== end.y) {
+    const middle = Math.round((start.y + end.y) / 2)
+    appendOrthogonal(points, { x: start.x, y: middle })
+    appendOrthogonal(points, { x: end.x, y: middle })
+  }
+  appendOrthogonal(points, end)
+  return points
+}
+
+export function moveSegment(points: Point[], index: number, coordinate: number): Point[] {
+  const a = points[index], b = points[index + 1]
+  if (!a || !b || (a.x === b.x && a.y === b.y)) return points.slice(1, -1)
+  const vertical = a.x === b.x
+  const movedA = vertical ? { x: coordinate, y: a.y } : { x: a.x, y: coordinate }
+  const movedB = vertical ? { x: coordinate, y: b.y } : { x: b.x, y: coordinate }
+  return [...points.slice(1, index + 1), movedA, movedB, ...points.slice(index + 1, -1)]
+}
+
+const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const id = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 100
+const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
+const integer = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= 10000
+const point = (value: unknown): value is Point => object(value) && integer(value.x) && integer(value.y)
+const ref = (value: unknown): value is PortRef => object(value) && id(value.deviceId) && id(value.portId)
+const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key))
+
+export function parseDocument(value: unknown): Document {
+  const fail = (): never => { throw new Error('Некорректный файл схемы: проверьте формат, координаты и подключения.') }
+  if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || value.schemaVersion !== '1.0' || !id(value.id) || !text(value.name) ||
+      !Array.isArray(value.devices) || value.devices.length > 1000 ||
+      !Array.isArray(value.connections) || value.connections.length > 2000) return fail()
+  const devices: Device[] = []
+  const ids = new Set<string>()
+  for (const item of value.devices) {
+    if (!object(item) || !only(item, ['id', 'name', 'position', 'voltageKv', 'kind', ...(item.kind === 'busbar' ? ['length', 'taps'] : item.kind === 'carriage' ? ['normalPosition', 'carriagePosition'] : ['breaker', 'disconnector', 'automaticBreaker'].includes(String(item.kind)) ? ['normalPosition'] : [])]) ||
+        !id(item.id) || ids.has(item.id) || !text(item.name) || !point(item.position) || !only(item.position, ['x', 'y']) || item.voltageKv !== 10) return fail()
+    ids.add(item.id)
+    const base = { id: item.id, name: item.name, position: item.position, voltageKv: 10 as const }
+    if (item.kind === 'busbar') {
+      if (!integer(item.length) || item.length < 4 || item.length > 200 || !Array.isArray(item.taps) || item.taps.length > 200) return fail()
+      const taps: { id: string; offset: number }[] = []
+      for (const tap of item.taps) {
+        if (!object(tap) || !only(tap, ['id', 'offset']) || !id(tap.id) || !integer(tap.offset) || tap.offset < 0 || tap.offset > item.length ||
+            taps.some(existing => existing.id === tap.id || existing.offset === tap.offset)) return fail()
+        taps.push({ id: tap.id, offset: tap.offset })
+      }
+      devices.push({ ...base, kind: 'busbar', length: item.length, taps })
+    } else if (item.kind === 'breaker' && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
+      devices.push({ ...base, kind: 'breaker', normalPosition: item.normalPosition })
+    } else if ((item.kind === 'disconnector' || item.kind === 'automaticBreaker') && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
+      devices.push({ ...base, kind: item.kind, normalPosition: item.normalPosition })
+    } else if (item.kind === 'carriage' && (item.normalPosition === 'open' || item.normalPosition === 'closed') &&
+        (item.carriagePosition === 'work' || ((item.carriagePosition === 'repair' || item.carriagePosition === 'test') && item.normalPosition === 'open'))) {
+      devices.push({ ...base, kind: 'carriage', normalPosition: item.normalPosition, carriagePosition: item.carriagePosition })
+    } else if (item.kind === 'transformer') devices.push({ ...base, kind: 'transformer' })
+    else return fail()
+  }
+  const doc: Document = { schemaVersion: '1.0', id: value.id, name: value.name, devices, connections: [] }
+  const usedPorts = new Set<string>()
+  for (const item of value.connections) {
+    if (!object(item) || !only(item, ['id', 'from', 'to', 'route']) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
+        !only(item.from, ['deviceId', 'portId']) || !only(item.to, ['deviceId', 'portId']) || !object(item.route)) return fail()
+    ids.add(item.id)
+    const start = resolvePort(doc, item.from), end = resolvePort(doc, item.to)
+    if (!start || !end || item.from.deviceId === item.to.deviceId || portVoltage(doc, item.from) !== portVoltage(doc, item.to)) return fail()
+    for (const endpoint of [item.from, item.to]) {
+      const key = JSON.stringify([endpoint.deviceId, endpoint.portId])
+      if (usedPorts.has(key)) return fail()
+      usedPorts.add(key)
+    }
+    let route: Connection['route']
+    if (item.route.mode === 'auto' && only(item.route, ['mode'])) route = { mode: 'auto' }
+    else if (item.route.mode === 'manual' && only(item.route, ['mode', 'via']) && Array.isArray(item.route.via) && item.route.via.length <= 200 && item.route.via.every(p => point(p) && only(p, ['x', 'y']))) {
+      const via = item.route.via as Point[]
+      if (via.some((p, index) => index > 0 && p.x !== via[index - 1].x && p.y !== via[index - 1].y)) return fail()
+      route = { mode: 'manual', via }
+    } else return fail()
+    doc.connections.push({ id: item.id, from: { ...item.from }, to: { ...item.to }, route })
+  }
+  return doc
+}
