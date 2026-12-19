@@ -152,7 +152,7 @@ AI agents must operate with the minimum permissions required for their assigned 
 | Agent | Read | Edit | Execute | Delegate |
 |---|---|---|---|---|
 | Developer | Yes | Yes | Restricted | Restricted |
-| Architect | Yes | No | No | Restricted |
+| Architect | Yes | Markdown plans, specifications and completion records under `spec/` only, including archiving | No | Restricted |
 | Researcher | Yes | No | No | No |
 | Reviewer | Yes | No | Validation only | No |
 | External AI Reviewer | Yes | No | No by default | No |
