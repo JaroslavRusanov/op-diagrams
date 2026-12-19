@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { createDraftStore, DRAFT_KEY, fileBlob, MAX_FILE_BYTES } from './draft'
+import { emptyDocument } from './model'
+
+function memoryStorage(initial?: string) {
+  const data = new Map<string, string>()
+  if (initial !== undefined) data.set(DRAFT_KEY, initial)
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => { data.set(key, value) },
+    removeItem: (key: string) => { data.delete(key) },
+  }
+}
+
+describe('editor draft', () => {
+  it('saves committed changes and restores them without history', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => storage)
+    store.getState().update(doc => ({ ...doc, name: 'ТП' }))
+    expect(store.getState().status).toBe('saved')
+    const restored = createDraftStore(() => storage).getState()
+    expect(restored.doc.name).toBe('ТП')
+    expect(restored.past).toEqual([])
+  })
+
+  it('groups preview into one undo, cancels and persists undo and redo', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => storage)
+    store.getState().update(doc => ({ ...doc, name: 'one' }), true)
+    store.getState().update(doc => ({ ...doc, name: 'two' }), true)
+    expect(storage.getItem(DRAFT_KEY)).toBeNull()
+    store.getState().commitPreview()
+    expect(store.getState().past).toHaveLength(1)
+    store.getState().undo()
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('Новая схема')
+    store.getState().redo()
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('two')
+    store.getState().update(doc => ({ ...doc, name: 'cancelled' }), true)
+    store.getState().cancelPreview()
+    expect(store.getState().doc.name).toBe('two')
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('two')
+  })
+
+  it('preserves invalid stored content until explicitly discarded', () => {
+    const storage = memoryStorage('{broken')
+    const store = createDraftStore(() => storage)
+    store.getState().update(doc => ({ ...doc, name: 'new' }))
+    expect(store.getState().status).toBe('invalid')
+    expect(storage.getItem(DRAFT_KEY)).toBe('{broken')
+    store.getState().discardInvalid()
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('new')
+  })
+
+  it('keeps changes in memory if storage is unavailable', () => {
+    const store = createDraftStore(() => { throw new Error('unavailable') })
+    store.getState().update(doc => ({ ...doc, name: 'new' }))
+    expect(store.getState().status).toBe('unreadable')
+    expect(store.getState().doc.name).toBe('new')
+  })
+
+  it('retains the last good draft when a later write fails', () => {
+    const storage = memoryStorage()
+    let fail = false
+    const store = createDraftStore(() => ({
+      ...storage,
+      setItem: (key, value) => {
+        if (fail) throw new Error('quota')
+        storage.setItem(key, value)
+      },
+    }))
+    store.getState().update(doc => ({ ...doc, name: 'saved' }))
+    fail = true
+    store.getState().update(doc => ({ ...doc, name: 'in memory' }))
+    expect(store.getState().status).toBe('unavailable')
+    expect(store.getState().doc.name).toBe('in memory')
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('saved')
+  })
+
+  it('does not overwrite an existing draft after a failed initial read', () => {
+    const storage = memoryStorage(JSON.stringify({ ...emptyDocument(), name: 'previous' }))
+    let failRead = true
+    const store = createDraftStore(() => ({
+      ...storage,
+      getItem: key => {
+        if (failRead) throw new Error('read failed')
+        return storage.getItem(key)
+      },
+    }))
+    failRead = false
+    store.getState().update(doc => ({ ...doc, name: 'new' }))
+    expect(store.getState().status).toBe('unreadable')
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('previous')
+  })
+
+  it('rejects invalid changes before committing or exporting', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => storage)
+    const invalid = {
+      ...emptyDocument(),
+      devices: [{ id: 'a', name: '', kind: 'breaker' as const, voltageKv: 10 as const,
+        position: { x: 10001, y: 0 }, normalPosition: 'closed' as const }],
+    }
+    store.getState().update(invalid)
+    expect(store.getState().doc).toEqual(emptyDocument())
+    expect(store.getState().validationError).not.toBeNull()
+    expect(storage.getItem(DRAFT_KEY)).toBeNull()
+    expect(() => fileBlob(invalid)).toThrow()
+  })
+
+  it('clears history when a document is replaced', () => {
+    const store = createDraftStore(() => memoryStorage())
+    store.getState().update(doc => ({ ...doc, name: 'previous' }))
+    store.getState().replace({ ...emptyDocument(), name: 'imported' })
+    store.getState().undo()
+    expect(store.getState().doc.name).toBe('imported')
+    expect(store.getState().past).toEqual([])
+  })
+
+  it('checks JSON export size in UTF-8 bytes', () => {
+    expect(fileBlob(emptyDocument()).size).toBeLessThan(MAX_FILE_BYTES)
+    const devices = Array.from({ length: 1000 }, (_, i) => ({
+      id: `d${i}`, name: 'я'.repeat(200), kind: 'breaker' as const, voltageKv: 10 as const,
+      position: { x: 0, y: 0 }, normalPosition: 'closed' as const,
+    }))
+    const connections = devices.map((device, i) => ({
+      id: `c${i}`, from: { deviceId: device.id, portId: 'bottom' },
+      to: { deviceId: devices[(i + 1) % devices.length].id, portId: 'top' },
+      route: { mode: 'manual' as const, via: Array.from({ length: 200 }, () => ({ x: 0, y: 0 })) },
+    }))
+    expect(() => fileBlob({ ...emptyDocument(), devices, connections })).toThrow('лимит')
+  })
+})

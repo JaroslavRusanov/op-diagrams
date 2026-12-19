@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, PointerEvent } from 'react'
+import { useStore } from 'zustand'
 import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, TwoWindingTransformer } from './fragment/Symbols'
 import SymbolPalette from './fragment/SymbolPalette'
 import type { PaletteKind } from './fragment/SymbolPalette'
 import { createId } from './utils/id'
-import { emptyDocument, moveSegment, parseDocument, portPosition, portVoltage, resolvePort, routePoints } from './editor/model'
+import { moveSegment, parseDocument, portPosition, portVoltage, resolvePort, routePoints } from './editor/model'
 import type { Connection, Device, Document, Point, PortRef } from './editor/model'
+import { createDraftStore, fileBlob, MAX_FILE_BYTES } from './editor/draft'
 
 const GRID = 10
 const MIME = 'application/x-scheme-device'
@@ -15,8 +17,10 @@ type Drag = { kind: 'device'; id: string; start: Point; position: Point; busConn
   { kind: 'segment'; id: string; start: Point; points: Point[]; index: number } |
   { kind: 'resizeBus'; id: string; start: Point; length: number }
 
-function Editor() {
-  const [doc, setDoc] = useState<Document>(emptyDocument)
+function Editor({ active }: { active: boolean }) {
+  const [draft] = useState(() => createDraftStore(() => window.sessionStorage))
+  const { doc, status, dirty, past, future, validationError } = useStore(draft)
+  const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mode, setMode] = useState<'select' | 'connect'>('select')
   const [pending, setPending] = useState<PortRef | null>(null)
@@ -28,6 +32,21 @@ function Editor() {
   const fileRef = useRef<HTMLInputElement>(null)
   const movedRef = useRef(false)
   const selected = doc.devices.find(item => item.id === selectedId)
+
+  useEffect(() => {
+    if (!active) {
+      draft.getState().cancelPreview()
+      setDrag(null)
+      setPending(null)
+    }
+  }, [active, draft])
+
+  useEffect(() => {
+    if ((status !== 'unavailable' && status !== 'invalid' && status !== 'unreadable') || !dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [status, dirty])
 
   const screenPoint = (clientX: number, clientY: number): Point => {
     const svg = svgRef.current
@@ -50,8 +69,8 @@ function Editor() {
     setSelectedId(device.id)
     setError('')
   }
-  const patchDevice = (id: string, update: (device: Device) => Device) =>
-    setDoc(previous => ({ ...previous, devices: previous.devices.map(device => device.id === id ? update(device) : device) }))
+  const patchDevice = (id: string, update: (device: Device) => Device, preview = false) =>
+    draft.getState().update(previous => ({ ...previous, devices: previous.devices.map(device => device.id === id ? update(device) : device) }), preview)
 
   const startDrag = (event: PointerEvent<SVGElement>, next: Drag) => {
     if ((mode !== 'select' && next.kind === 'segment') || event.button !== 0 || editing) return
@@ -67,18 +86,18 @@ function Editor() {
     if (point.x !== drag.start.x || point.y !== drag.start.y) movedRef.current = true
     if (drag.kind === 'device') {
       const position = { x: drag.position.x + point.x - drag.start.x, y: drag.position.y + point.y - drag.start.y }
-      patchDevice(drag.id, device => ({ ...device, position }))
+      patchDevice(drag.id, device => ({ ...device, position }), true)
     } else if (drag.kind === 'resizeBus') {
       patchDevice(drag.id, device => device.kind === 'busbar' ? {
         ...device,
         length: Math.max(4, ...device.taps.map(tap => tap.offset), Math.min(200, drag.length + point.x - drag.start.x)),
-      } : device)
+      } : device, true)
     } else {
       const a = drag.points[drag.index], b = drag.points[drag.index + 1]
       const coordinate = a.x === b.x ? a.x + point.x - drag.start.x : a.y + point.y - drag.start.y
       const via = moveSegment(drag.points, drag.index, coordinate)
-      setDoc(previous => ({ ...previous, connections: previous.connections.map(connection =>
-        connection.id === drag.id ? { ...connection, route: { mode: 'manual', via } } : connection) }))
+      draft.getState().update(previous => ({ ...previous, connections: previous.connections.map(connection =>
+        connection.id === drag.id ? { ...connection, route: { mode: 'manual', via } } : connection) }), true)
     }
   }
   const connect = (endpoint: PortRef, nextDoc = doc) => {
@@ -111,18 +130,24 @@ function Editor() {
   }
   const importFile = async (file: File) => {
     try {
-      if (file.size > 2_000_000) throw new Error('Файл слишком большой (максимум 2 МБ).')
+      if (file.size > MAX_FILE_BYTES) throw new Error('Файл слишком большой (максимум 2 МБ).')
       const next = parseDocument(JSON.parse(await file.text()) as unknown)
-      setDoc(next); setSelectedId(null); setPending(null); setEditing(null); setError('')
+      if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
+      draft.getState().replace(next); setSelectedId(null); setPending(null); setEditing(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
     }
   }
   const save = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }))
-    const link = window.document.createElement('a')
-    link.href = url; link.download = 'scheme.json'; link.click()
-    URL.revokeObjectURL(url)
+    try {
+      const url = URL.createObjectURL(fileBlob(doc))
+      const link = window.document.createElement('a')
+      link.href = url; link.download = 'scheme.json'; link.click()
+      URL.revokeObjectURL(url)
+      setError('')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Не удалось сохранить JSON.')
+    }
   }
   const pendingPoint = pending && resolvePort(doc, pending)
   const preview = pendingPoint && hover ? routePoints(pendingPoint, hover, { mode: 'auto' }) : []
@@ -134,6 +159,8 @@ function Editor() {
       <div className="palette">
         <button type="button" aria-pressed={mode === 'select'} onClick={() => { setMode('select'); setPending(null) }}>Выбор</button>
         <button type="button" aria-pressed={mode === 'connect'} onClick={() => { setMode('connect'); setPending(null) }}>Линия связи</button>
+        <button type="button" disabled={!past.length || !!drag} onClick={() => { draft.getState().undo(); setPending(null); setSelectedId(null) }}>Отменить</button>
+        <button type="button" disabled={!future.length || !!drag} onClick={() => { draft.getState().redo(); setPending(null); setSelectedId(null) }}>Повторить</button>
         <button type="button" onClick={save}>Сохранить JSON</button>
         <button type="button" onClick={() => fileRef.current?.click()}>Открыть JSON</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={event => {
@@ -142,6 +169,17 @@ function Editor() {
           event.target.value = ''
         }} />
       </div>
+      <p className={status === 'saved' || status === 'empty' ? 'editor-hint' : 'editor-error'} role="status">
+        {status === 'saved' ? 'Черновик сохранён в этой вкладке. Для хранения после её закрытия выгрузите JSON.' :
+          status === 'empty' ? 'Изменения будут сохраняться в этой вкладке.' :
+          status === 'invalid' ? 'Сохранённый черновик повреждён или имеет неизвестный формат. Он не перезаписывается; текущие правки доступны только в памяти.' :
+          status === 'unreadable' ? 'Не удалось прочитать черновик. Он не перезаписывается; текущие правки доступны только в памяти.' :
+          'Не удалось сохранить черновик: после перезагрузки последние правки могут потеряться. Выгрузите JSON.'}
+      </p>
+      {(status === 'invalid' || status === 'unreadable') && <button type="button" onClick={() => {
+        if (window.confirm('Заменить существующий черновик текущей схемой? Это действие нельзя отменить.')) draft.getState().discardInvalid()
+      }}>Заменить недоступный черновик</button>}
+      {validationError && <p className="editor-error" role="alert">{validationError}</p>}
       <p className="editor-hint">{mode === 'connect' ? (pending ? 'Выберите второй вывод. Esc отменяет соединение.' : 'Выберите первый вывод или место отпайки на шине.') : 'Перетащите элемент или сегмент линии. Двойной щелчок по подписи — редактирование.'}</p>
       <p className="editor-warning">Учебный редактор: УГО требуют проверки специалистом; не использовать для оперативных переключений.</p>
       {error && <p className="editor-error" role="alert">{error}</p>}
@@ -149,13 +187,15 @@ function Editor() {
         <svg ref={svgRef} className="editor-canvas" viewBox="0 0 1100 700" tabIndex={0} aria-label="Поле редактора схемы"
           onDragOver={event => { if (event.dataTransfer.types.includes(MIME)) event.preventDefault() }} onDrop={drop}
           onPointerMove={movePointer} onPointerUp={() => {
+            if (drag && movedRef.current) draft.getState().commitPreview()
+            else draft.getState().cancelPreview()
             if (drag?.kind === 'device' && drag.busConnection && !movedRef.current) {
               const device = doc.devices.find(item => item.id === drag.id)
               if (device?.kind === 'busbar') connectBus(drag.start, device)
             }
             setDrag(null)
-          }} onPointerCancel={() => setDrag(null)}
-          onKeyDown={event => { if (event.key === 'Escape' && !editing) { setPending(null); setMode('select') } }}
+          }} onPointerCancel={() => { draft.getState().cancelPreview(); setDrag(null) }}
+          onKeyDown={event => { if (event.key === 'Escape' && !editing) { draft.getState().cancelPreview(); setDrag(null); setPending(null); setMode('select') } }}
           onPointerDown={event => { if (event.target === event.currentTarget && mode === 'select') setSelectedId(null) }}>
           <defs><pattern id="editor-grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#e8edf3" strokeWidth="0.5" /></pattern></defs>
           <rect width="1100" height="700" fill="url(#editor-grid)" pointerEvents="none" />

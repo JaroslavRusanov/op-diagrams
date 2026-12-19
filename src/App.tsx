@@ -98,18 +98,18 @@ function App() {
         <FragmentScheme />
       </div>
 
-      {canEditStructure && (
+      {editorLoaded && (
         <div
           id="panel-editor"
           role="tabpanel"
           aria-labelledby="tab-editor"
-          hidden={view !== "editor"}
+          hidden={view !== "editor" || !canEditStructure}
         >
           {editorLoaded ? (
             <Suspense
               fallback={<p className="editor-loading">Загрузка редактора…</p>}
             >
-              <Editor />
+              <Editor active={canEditStructure && view === "editor"} />
             </Suspense>
           ) : null}
         </div>
