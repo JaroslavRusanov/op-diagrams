@@ -50,22 +50,22 @@ function Machine({ label }: { label: string }) {
   return <Frame><circle cx="50" cy="50" r="22" /><text x="50" y="58" textAnchor="middle" fill={purple} stroke="none" fontFamily="Arial" fontSize="24">{label}</text></Frame>
 }
 
-function Breaker({ open = false, carriage = false, position = 'work' }: { open?: boolean; carriage?: boolean; position?: 'work' | 'repair' | 'test' }) {
+function Breaker({ open = false, carriage = false, position = 'work', indicatorColor }: { open?: boolean; carriage?: boolean; position?: 'work' | 'repair' | 'test'; indicatorColor?: string | null }) {
   return <Frame><Leads /><rect x="32" y="32" width="36" height="36" fill="white" />
-    {open ? <path d="M40 50H60" /> : <path d="M50 40V60" />}
+    {indicatorColor !== null && (open ? <path d="M40 50H60" stroke={indicatorColor} /> : <path d="M50 40V60" stroke={indicatorColor} />)}
     <path d="M50 20V32 M50 68V80" />
     {carriage && <><path d={position === 'work' ? 'M40 27L50 17L60 27 M40 22L50 12L60 22 M40 73L50 83L60 73 M40 78L50 88L60 78' : 'M40 25L50 15L60 25 M40 31L50 21L60 31 M40 75L50 85L60 75 M40 69L50 79L60 69'} />{position === 'test' && <text x="68" y="30" fill="#111" stroke="none" fontSize="14">К</text>}</>}
   </Frame>
 }
 
-function Disconnector({ open = false, earth = false, short = false, separator = false, automatic = false }: { open?: boolean; earth?: boolean; short?: boolean; separator?: boolean; automatic?: boolean }) {
+function Disconnector({ open = false, earth = false, short = false, separator = false, automatic = false, indicatorColor }: { open?: boolean; earth?: boolean; short?: boolean; separator?: boolean; automatic?: boolean; indicatorColor?: string | null }) {
   return <Frame><path d="M50 4V30 M38 30H62 M38 60H62 M50 60V67" />
     {!earth && <path d="M50 67V96" />}
-    {open ? <path d={short || separator ? 'M43 52L57 38' : 'M39 45H61'} /> : <path d="M50 36V54" />}
+    {indicatorColor !== null && (open ? <path d={short || separator ? 'M43 52L57 38' : 'M39 45H61'} stroke={indicatorColor} /> : <path d="M50 36V54" stroke={indicatorColor} />)}
     {earth && <EarthMark />}
     {short && <path d="M50 45H37L44 40V50Z" fill={purple} />}
     {separator && <path d="M50 45H65L58 40V50Z" fill={purple} />}
-    {automatic && <rect x={open ? 47 : 50} y={open ? 45 : 43} width="6" height="6" fill="#111" stroke="none" />}
+    {automatic && indicatorColor !== null && <rect x={open ? 47 : 50} y={open ? 45 : 43} width="6" height="6" fill="#111" stroke="none" />}
   </Frame>
 }
 
@@ -97,21 +97,22 @@ export function Generator() { return <Machine label="~" /> }
 export function Motor() { return <Machine label="M" /> }
 export function SynchronousCompensator() { return <Machine label="=" /> }
 export function CapacitorBank() { return <Frame><path d="M50 25L22 75H78Z M33 55H67 M40 66H60" /></Frame> }
-export function BreakerClosed() { return <Breaker /> }
-export function BreakerOpen() { return <Breaker open /> }
-export function CarriageClosed() { return <Breaker carriage /> }
-export function CarriageOpen() { return <Breaker carriage open /> }
-export function CarriageRepair() { return <Breaker carriage open position="repair" /> }
-export function CarriageTest() { return <Breaker carriage open position="test" /> }
-export function DisconnectorClosed() { return <Disconnector /> }
-export function DisconnectorOpen() { return <Disconnector open /> }
-export function EarthingSwitchClosed() { return <Disconnector earth /> }
-export function EarthingSwitchOpen() { return <Disconnector earth open /> }
+type IndicatorProps = { indicatorColor?: string | null }
+export function BreakerClosed(props: IndicatorProps) { return <Breaker {...props} /> }
+export function BreakerOpen(props: IndicatorProps) { return <Breaker open {...props} /> }
+export function CarriageClosed(props: IndicatorProps) { return <Breaker carriage {...props} /> }
+export function CarriageOpen(props: IndicatorProps) { return <Breaker carriage open {...props} /> }
+export function CarriageRepair(props: IndicatorProps) { return <Breaker carriage open position="repair" {...props} /> }
+export function CarriageTest(props: IndicatorProps) { return <Breaker carriage open position="test" {...props} /> }
+export function DisconnectorClosed(props: IndicatorProps) { return <Disconnector {...props} /> }
+export function DisconnectorOpen(props: IndicatorProps) { return <Disconnector open {...props} /> }
+export function EarthingSwitchClosed(props: IndicatorProps) { return <Disconnector earth {...props} /> }
+export function EarthingSwitchOpen(props: IndicatorProps) { return <Disconnector earth open {...props} /> }
 export function ShortCircuiterOpen() { return <Disconnector earth open short /> }
-export function SeparatorClosed() { return <Disconnector separator /> }
-export function SeparatorOpen() { return <Disconnector separator open /> }
-export function AutomaticBreakerClosed() { return <Disconnector automatic /> }
-export function AutomaticBreakerOpen() { return <Disconnector automatic open /> }
+export function SeparatorClosed(props: IndicatorProps) { return <Disconnector separator {...props} /> }
+export function SeparatorOpen(props: IndicatorProps) { return <Disconnector separator open {...props} /> }
+export function AutomaticBreakerClosed(props: IndicatorProps) { return <Disconnector automatic {...props} /> }
+export function AutomaticBreakerOpen(props: IndicatorProps) { return <Disconnector automatic open {...props} /> }
 export function Resistor() { return <Frame><Leads /><path d="M50 20V30 M50 70V80" /><rect x="40" y="30" width="20" height="40" /></Frame> }
 export function SurgeArrester() { return <Frame><path d="M50 4V22 M50 60V96 M34 20L66 62V72" /><rect x="40" y="22" width="20" height="38" /></Frame> }
 export function Arrester() { return <Frame><path d="M50 4V30 M50 70V96" /><rect x="42" y="30" width="16" height="40" /><path d="M44 34L50 45L56 34Z" fill={purple} /></Frame> }

@@ -1,0 +1,77 @@
+import { useStore } from 'zustand'
+import type { StoreApi } from 'zustand'
+import { DeviceGlyph, GRID, labelPosition } from './DeviceGlyph'
+import { portVoltage, resolvePort, routePoints } from './model'
+import type { DraftStore } from './draft'
+import type { Role } from '../roles'
+import { can } from '../roles'
+import { getOperationalPosition, isSwitch } from './operationalStore'
+import type { createOperationalStore } from './operationalStore'
+
+export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
+  const doc = useStore(draft, state => state.committed)
+  const status = useStore(draft, state => state.status)
+  const positions = useStore(operational, state => state.positions)
+  const normalView = role === 'editor'
+  const canEdit = role === 'dispatch' && can(role, 'toggleDevice')
+  const coordinates = doc.devices.flatMap(device => {
+    const x = device.position.x * GRID
+    const y = device.position.y * GRID
+    const label = labelPosition(device)
+    return [{ x: x - 100, y: y - 40 }, {
+      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + device.name.length * 14),
+      y: y + (device.kind === 'transformer' ? 230 : 130),
+    }]
+  })
+  for (const connection of doc.connections) {
+    const from = resolvePort(doc, connection.from)
+    const to = resolvePort(doc, connection.to)
+    if (from && to) coordinates.push(...routePoints(from, to, connection.route).map(p => ({ x: p.x * GRID, y: p.y * GRID })))
+  }
+  const minX = Math.min(0, ...coordinates.map(p => p.x))
+  const minY = Math.min(0, ...coordinates.map(p => p.y))
+  const maxX = Math.max(1100, ...coordinates.map(p => p.x))
+  const maxY = Math.max(700, ...coordinates.map(p => p.y))
+  return <>
+    {normalView
+      ? <p className="editor-warning">Нормальная схема — учебный черновик. Красный — «включён», зелёный — «отключён». Цвета — экранная индикация, не оформление по ГОСТ.</p>
+      : <p className="editor-warning">Оперативное состояние — учебный режим: введённые вручную данные, не телеметрия. Не использовать для реальных оперативных переключений. После перезагрузки положения сбрасываются. Серый нож — нормальное положение, оперативное не подтверждено; «?» — заданное положение отличается от нормального. Красный — «включён», зелёный — «отключён». Цвета — экранная индикация, не оформление по ГОСТ.</p>}
+    {canEdit && <p className="editor-hint">Двойной щелчок задаёт положение, противоположное отображаемому. Если оперативное положение не подтверждено, исходно отображается нормальное положение.</p>}
+    {(status === 'invalid' || status === 'unreadable') && <p className="editor-error" role="alert">Черновик недоступен или повреждён; показанная схема не является восстановленной.</p>}
+    {!doc.devices.length ? <p>Схема пока не создана в этой вкладке.</p> :
+      <div className="scheme-preview">
+        <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role={canEdit ? 'group' : 'img'} aria-label="Учебная схема из редактора">
+          {doc.connections.map(connection => {
+            const from = resolvePort(doc, connection.from)
+            const to = resolvePort(doc, connection.to)
+            if (!from || !to) return null
+            const points = routePoints(from, to, connection.route).map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
+            return <polyline key={connection.id} points={points} fill="none" stroke={portVoltage(doc, connection.from) === 0.4 ? '#7f7f7f' : '#6600cc'} strokeWidth="2" />
+          })}
+          {doc.devices.map(device => {
+            const label = labelPosition(device)
+            const state = getOperationalPosition(positions, device.id) ?? 'unknown'
+            const actionable = isSwitch(device)
+            const x = device.position.x * GRID
+            const y = device.position.y * GRID
+            return <g key={device.id}><DeviceGlyph device={device} position={actionable && !normalView ? state : undefined} showNormalWhenUnknown showDeviation={!normalView} />
+              {actionable && !normalView && <rect x={x - 20} y={y + 30} width="40" height="40" fill="transparent"
+                role={canEdit ? 'button' : undefined} tabIndex={canEdit ? 0 : undefined}
+                className="simulation-device"
+                aria-label={`${device.name || device.kind}: ${state === 'unknown' && device.kind !== 'busbar' && device.kind !== 'transformer' ? `нормально ${device.normalPosition === 'open' ? 'отключён' : 'включён'}, оперативное положение не подтверждено` : `учебное положение ${state === 'open' ? 'отключён' : 'включён'}${device.kind !== 'busbar' && device.kind !== 'transformer' && state !== device.normalPosition ? ', отличается от нормального' : ''}`}`}
+                onDoubleClick={() => {
+                  if (!canEdit) return
+                  operational.getState().toggle(device.id)
+                }}
+                onKeyDown={event => {
+                  if (!canEdit || (event.key !== 'Enter' && event.key !== ' ')) return
+                  event.preventDefault()
+                  operational.getState().toggle(device.id)
+                }} />}
+              {device.name && <text x={label.x} y={label.y} className="scheme-preview-label">{device.name}</text>}
+            </g>
+          })}
+        </svg>
+      </div>}
+  </>
+}

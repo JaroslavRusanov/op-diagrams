@@ -92,6 +92,18 @@ Recommend manual escalation when needed.
 - Do not execute destructive commands or modify files
   outside the project without approval.
 
+## File size and modularity
+
+- Prefer small, cohesive modules with a single responsibility.
+- Aim for 100-250 lines per source file.
+- Treat 250 lines as a soft limit, not a strict requirement.
+- Review files exceeding 400 lines for possible decomposition.
+- Split files by responsibility, not solely by line count.
+- Avoid excessive fragmentation and unnecessary abstractions.
+- Keep related logic together when separation provides no clear benefit.
+- Do not refactor unrelated files solely to reduce their size.
+- Read only the files and code sections relevant to the task.
+
 ## Security
 
 All agents must follow the project security policy

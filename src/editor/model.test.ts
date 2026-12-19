@@ -45,4 +45,16 @@ describe('editor document', () => {
     expect(resolvePort(value, { deviceId: 'tr', portId: 'bottom' })).toEqual({ x: 10, y: 30 })
     expect(() => parseDocument({ ...value, devices: [{ ...devices[2], normalPosition: 'closed' }] })).toThrow()
   })
+
+  it('accepts earthing switches and separators in version 1.1 with one earthing port', () => {
+    const base = { name: '', voltageKv: 10 as const, position: { x: 10, y: 10 }, normalPosition: 'open' as const }
+    const value: Document = { ...emptyDocument(), schemaVersion: '1.1', devices: [
+      { ...base, id: 'earth', kind: 'earthingSwitch' },
+      { ...base, id: 'separator', kind: 'separator' },
+    ] }
+    expect(parseDocument(value)).toEqual(value)
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 10, y: 10 })
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toBeNull()
+    expect(() => parseDocument({ ...value, schemaVersion: '1.0' })).toThrow()
+  })
 })
