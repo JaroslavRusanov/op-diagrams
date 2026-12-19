@@ -1,12 +1,4 @@
-// Типы структурированной модели однолинейной схемы 10–0,4 кВ РТП-3100.
-// Источник: origins/Scheme 3100-3106.pdf (извлечение PyMuPDF + ручная структуризация).
-//
-// Иерархия: корень схемы — РТП-3100 (его шины/ячейки/трансформаторы/секции РУ
-// лежат на верхнем уровне), дочерние подстанции ТП-3101…3106 — в `substations`.
-//
-// Здесь описана только СТРУКТУРА схемы. Положение аппаратов, заземления и
-// заметки живут в оперативном состоянии (./operational.ts) и связаны со
-// структурой через operationalId.
+// The structure and operational state are represented separately.
 
 export type VoltageLevel = '10 кВ' | '0,4 кВ'
 
@@ -150,16 +142,10 @@ export interface Scheme {
   schemaVersion: string
   meta: SchemeMeta
   supplyInputs: SupplyInput[]
-  /** Шины РТП-3100 */
   busbars: Busbar[]
-  /** АВР РТП-3100 */
   ats: Ats[]
-  /** Ячейки 10 кВ РТП-3100 */
   cells10kv: Cell10kv[]
-  /** Трансформаторы РТП-3100 */
   transformers: Transformer[]
-  /** Секции РУ 0,4 кВ РТП-3100 */
   ruSections: RuSection[]
-  /** Дочерние ТП-3101…3106 */
   substations: Substation[]
 }
