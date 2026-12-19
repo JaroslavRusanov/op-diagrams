@@ -1,37 +1,46 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, PointerEvent } from 'react'
 import { useStore } from 'zustand'
-import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, TwoWindingTransformer } from './fragment/Symbols'
+import type { StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import type { PaletteKind } from './fragment/SymbolPalette'
 import { createId } from './utils/id'
 import { moveSegment, parseDocument, portPosition, portVoltage, resolvePort, routePoints } from './editor/model'
 import type { Connection, Device, Document, Point, PortRef } from './editor/model'
-import { createDraftStore, fileBlob, MAX_FILE_BYTES } from './editor/draft'
+import { fileBlob, MAX_FILE_BYTES } from './editor/draft'
+import type { DraftStore } from './editor/draft'
+import { DeviceGlyph, GRID, labelPosition } from './editor/DeviceGlyph'
+import { applySnap, findSnap } from './editor/snap'
+import { can } from './roles'
+import { useAppStore } from './store'
 
-const GRID = 10
 const MIME = 'application/x-scheme-device'
-const paletteKinds: PaletteKind[] = ['busbar', 'breaker', 'breaker-open', 'transformer', 'disconnector', 'disconnector-open', 'automaticBreaker', 'automaticBreaker-open', 'carriage', 'carriage-open', 'carriage-repair', 'carriage-test']
-const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке' }
+const paletteKinds: PaletteKind[] = ['busbar', 'breaker', 'transformer', 'disconnector', 'automaticBreaker', 'carriage', 'carriage-repair', 'carriage-test', 'earthingSwitch', 'separator']
+const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке', earthingSwitch: 'Заземляющий разъединитель', separator: 'Отделитель' }
 type Drag = { kind: 'device'; id: string; start: Point; position: Point; busConnection: boolean } |
+  { kind: 'port'; id: string; portId: string; start: Point; position: Point } |
   { kind: 'segment'; id: string; start: Point; points: Point[]; index: number } |
   { kind: 'resizeBus'; id: string; start: Point; length: number }
 
-function Editor({ active }: { active: boolean }) {
-  const [draft] = useState(() => createDraftStore(() => window.sessionStorage))
+function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
   const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mode, setMode] = useState<'select' | 'connect'>('select')
   const [pending, setPending] = useState<PortRef | null>(null)
+  const [pendingTap, setPendingTap] = useState<{ deviceId: string; id: string; offset: number } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
   const [error, setError] = useState('')
+  const [zoom, setZoom] = useState(1)
   const svgRef = useRef<SVGSVGElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const movedRef = useRef(false)
+  const activeRef = useRef(active)
   const selected = doc.devices.find(item => item.id === selectedId)
+
+  useLayoutEffect(() => { activeRef.current = active }, [active])
 
   useEffect(() => {
     if (!active) {
@@ -62,10 +71,10 @@ function Editor({ active }: { active: boolean }) {
     else if (kind === 'transformer') device = { ...base, kind }
     else if (kind.startsWith('carriage')) device = { ...base, kind: 'carriage', normalPosition: kind === 'carriage' ? 'closed' : 'open', carriagePosition: kind === 'carriage-repair' ? 'repair' : kind === 'carriage-test' ? 'test' : 'work' }
     else {
-      const deviceKind = kind.startsWith('disconnector') ? 'disconnector' : kind.startsWith('automaticBreaker') ? 'automaticBreaker' : 'breaker'
-      device = { ...base, kind: deviceKind, normalPosition: kind.endsWith('-open') ? 'open' : 'closed' }
+      const deviceKind = kind === 'disconnector' || kind === 'automaticBreaker' || kind === 'earthingSwitch' || kind === 'separator' ? kind : 'breaker'
+      device = { ...base, kind: deviceKind, normalPosition: 'closed' }
     }
-    setDoc(previous => ({ ...previous, devices: [...previous.devices, device] }))
+    setDoc(previous => ({ ...previous, schemaVersion: device.kind === 'earthingSwitch' || device.kind === 'separator' ? '1.1' : previous.schemaVersion, devices: [...previous.devices, device] }))
     setSelectedId(device.id)
     setError('')
   }
@@ -84,7 +93,7 @@ function Editor({ active }: { active: boolean }) {
     setHover(point)
     if (!drag) return
     if (point.x !== drag.start.x || point.y !== drag.start.y) movedRef.current = true
-    if (drag.kind === 'device') {
+    if (drag.kind === 'device' || drag.kind === 'port') {
       const position = { x: drag.position.x + point.x - drag.start.x, y: drag.position.y + point.y - drag.start.y }
       patchDevice(drag.id, device => ({ ...device, position }), true)
     } else if (drag.kind === 'resizeBus') {
@@ -100,28 +109,34 @@ function Editor({ active }: { active: boolean }) {
         connection.id === drag.id ? { ...connection, route: { mode: 'manual', via } } : connection) }), true)
     }
   }
-  const connect = (endpoint: PortRef, nextDoc = doc) => {
+  const attachTap = (current: Document, tap: NonNullable<typeof pendingTap>): Document => ({
+    ...current,
+    devices: current.devices.map(device => device.id === tap.deviceId && device.kind === 'busbar'
+      ? { ...device, taps: [...device.taps, { id: tap.id, offset: tap.offset }] }
+      : device),
+  })
+  const connect = (endpoint: PortRef, tap: typeof pendingTap = null) => {
+    let nextDoc = doc
+    if (pending && pendingTap) nextDoc = attachTap(nextDoc, pendingTap)
+    if (tap) nextDoc = attachTap(nextDoc, tap)
     const occupied = nextDoc.connections.some(c => [c.from, c.to].some(p => p.deviceId === endpoint.deviceId && p.portId === endpoint.portId))
     if (occupied) { setError('Этот вывод уже подключён.'); return }
-    if (!pending) { setPending(endpoint); setError(''); return }
+    if (!resolvePort(nextDoc, endpoint)) { setError('Вывод не найден.'); return }
+    if (!pending) { setPending(endpoint); setPendingTap(tap); setError(''); return }
     if (pending.deviceId === endpoint.deviceId) { setError('Выберите вывод другого элемента.'); return }
-    if (portVoltage(nextDoc, pending) !== portVoltage(nextDoc, endpoint)) { setError('Напряжения выводов не совпадают.'); return }
+    const voltage = portVoltage(nextDoc, pending)
+    if (voltage === null || voltage !== portVoltage(nextDoc, endpoint)) { setError('Напряжения выводов не совпадают.'); return }
     const connection: Connection = { id: createId(), from: pending, to: endpoint, route: { mode: 'auto' } }
     setDoc({ ...nextDoc, connections: [...nextDoc.connections, connection] })
     setPending(null)
+    setPendingTap(null)
     setError('')
   }
   const connectBus = (point: Point, device: Extract<Device, { kind: 'busbar' }>) => {
     const offset = Math.max(0, Math.min(device.length, point.x - device.position.x))
-    let tap = device.taps.find(item => item.offset === offset)
-    let next = doc
-    if (!tap) {
-      tap = { id: createId(), offset }
-      const taps = [...device.taps, tap]
-      next = { ...doc, devices: doc.devices.map(item => item.id === device.id ? { ...device, taps } : item) }
-      setDoc(next)
-    }
-    connect({ deviceId: device.id, portId: tap.id }, next)
+    const existing = device.taps.find(item => item.offset === offset)
+    const tap = existing ?? { id: createId(), offset }
+    connect({ deviceId: device.id, portId: tap.id }, existing ? null : { deviceId: device.id, ...tap })
   }
   const drop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault()
@@ -132,7 +147,9 @@ function Editor({ active }: { active: boolean }) {
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error('Файл слишком большой (максимум 2 МБ).')
       const next = parseDocument(JSON.parse(await file.text()) as unknown)
+      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement')) return
       if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
+      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement')) return
       draft.getState().replace(next); setSelectedId(null); setPending(null); setEditing(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
@@ -149,7 +166,7 @@ function Editor({ active }: { active: boolean }) {
       setError(reason instanceof Error ? reason.message : 'Не удалось сохранить JSON.')
     }
   }
-  const pendingPoint = pending && resolvePort(doc, pending)
+  const pendingPoint = pending && resolvePort(pendingTap ? attachTap(doc, pendingTap) : doc, pending)
   const preview = pendingPoint && hover ? routePoints(pendingPoint, hover, { mode: 'auto' }) : []
   const pointsText = (points: Point[]) => points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
 
@@ -158,11 +175,15 @@ function Editor({ active }: { active: boolean }) {
     <div className="editor-workspace">
       <div className="palette">
         <button type="button" aria-pressed={mode === 'select'} onClick={() => { setMode('select'); setPending(null) }}>Выбор</button>
-        <button type="button" aria-pressed={mode === 'connect'} onClick={() => { setMode('connect'); setPending(null) }}>Линия связи</button>
+        <button type="button" aria-pressed={mode === 'connect'} onClick={() => { setMode('connect'); setPending(null) }}>Связать</button>
         <button type="button" disabled={!past.length || !!drag} onClick={() => { draft.getState().undo(); setPending(null); setSelectedId(null) }}>Отменить</button>
         <button type="button" disabled={!future.length || !!drag} onClick={() => { draft.getState().redo(); setPending(null); setSelectedId(null) }}>Повторить</button>
         <button type="button" onClick={save}>Сохранить JSON</button>
         <button type="button" onClick={() => fileRef.current?.click()}>Открыть JSON</button>
+        <button type="button" aria-label="Уменьшить масштаб" disabled={zoom <= 0.5} onClick={() => setZoom(value => Math.max(0.5, Math.round((value - 0.25) * 100) / 100))}>−</button>
+        <span className="editor-zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
+        <button type="button" aria-label="Увеличить масштаб" disabled={zoom >= 2} onClick={() => setZoom(value => Math.min(2, Math.round((value + 0.25) * 100) / 100))}>+</button>
+        <button type="button" onClick={() => setZoom(1)}>100%</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={event => {
           const file = event.target.files?.[0]
           if (file) void importFile(file)
@@ -180,22 +201,46 @@ function Editor({ active }: { active: boolean }) {
         if (window.confirm('Заменить существующий черновик текущей схемой? Это действие нельзя отменить.')) draft.getState().discardInvalid()
       }}>Заменить недоступный черновик</button>}
       {validationError && <p className="editor-error" role="alert">{validationError}</p>}
-      <p className="editor-hint">{mode === 'connect' ? (pending ? 'Выберите второй вывод. Esc отменяет соединение.' : 'Выберите первый вывод или место отпайки на шине.') : 'Перетащите элемент или сегмент линии. Двойной щелчок по подписи — редактирование.'}</p>
+      <p className="editor-hint">{mode === 'connect' ? (pending ? 'Выберите второй вывод. Esc отменяет соединение.' : 'Выберите два вывода или подведите выводы друг к другу и отпустите элемент. Отпайку на шине создайте нажатием.') : 'Перетащите элемент или сегмент линии. Двойной щелчок по подписи — редактирование.'}</p>
       <p className="editor-warning">Учебный редактор: УГО требуют проверки специалистом; не использовать для оперативных переключений.</p>
+      <p className="editor-hint">Двойной щелчок внутри аппарата меняет нормальное положение: красный — включён, зелёный — отключён. Цвета — экранная индикация, не оформление по ГОСТ.</p>
       {error && <p className="editor-error" role="alert">{error}</p>}
       <div className="canvas-container">
-        <svg ref={svgRef} className="editor-canvas" viewBox="0 0 1100 700" tabIndex={0} aria-label="Поле редактора схемы"
+        <svg ref={svgRef} className="editor-canvas" style={{ width: 1100 * zoom, height: 700 * zoom }} viewBox="0 0 1100 700" tabIndex={0} aria-label="Поле редактора схемы"
           onDragOver={event => { if (event.dataTransfer.types.includes(MIME)) event.preventDefault() }} onDrop={drop}
           onPointerMove={movePointer} onPointerUp={() => {
-            if (drag && movedRef.current) draft.getState().commitPreview()
+            if ((drag?.kind === 'device' || drag?.kind === 'port') && movedRef.current && mode === 'connect' && !pending) {
+              const current = draft.getState().doc
+              const snap = findSnap(current, drag.id, drag.kind === 'port' ? drag.portId : undefined)
+              if (snap.kind === 'match') {
+                draft.getState().update(applySnap(current, snap, createId()))
+                setError('')
+              } else if (snap.kind === 'blocked') {
+                draft.getState().cancelPreview()
+                setError(snap.message)
+              } else draft.getState().commitPreview()
+            } else if (drag && movedRef.current) draft.getState().commitPreview()
             else draft.getState().cancelPreview()
             if (drag?.kind === 'device' && drag.busConnection && !movedRef.current) {
               const device = doc.devices.find(item => item.id === drag.id)
               if (device?.kind === 'busbar') connectBus(drag.start, device)
             }
+            if (drag?.kind === 'port' && !movedRef.current) connect({ deviceId: drag.id, portId: drag.portId })
             setDrag(null)
           }} onPointerCancel={() => { draft.getState().cancelPreview(); setDrag(null) }}
           onKeyDown={event => { if (event.key === 'Escape' && !editing) { draft.getState().cancelPreview(); setDrag(null); setPending(null); setMode('select') } }}
+          onDoubleClick={event => {
+            if (mode !== 'select' || !active || !can(useAppStore.getState().role, 'editElement')) return
+            const point = screenPoint(event.clientX, event.clientY)
+            const matches = doc.devices.filter(device =>
+              device.kind !== 'busbar' && device.kind !== 'transformer' &&
+              Math.abs(point.x - device.position.x) <= 2 &&
+              point.y >= device.position.y + 3 && point.y <= device.position.y + 7)
+            if (matches.length !== 1) return
+            const device = matches[0]
+            if (device.kind === 'carriage' && device.carriagePosition !== 'work') return
+            patchDevice(device.id, d => d.kind !== 'busbar' && d.kind !== 'transformer' ? { ...d, normalPosition: d.normalPosition === 'open' ? 'closed' : 'open' } : d)
+          }}
           onPointerDown={event => { if (event.target === event.currentTarget && mode === 'select') setSelectedId(null) }}>
           <defs><pattern id="editor-grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#e8edf3" strokeWidth="0.5" /></pattern></defs>
           <rect width="1100" height="700" fill="url(#editor-grid)" pointerEvents="none" />
@@ -217,30 +262,20 @@ function Editor({ active }: { active: boolean }) {
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
           {doc.devices.map(device => {
             const x = device.position.x * GRID, y = device.position.y * GRID
-            const labelX = device.kind === 'busbar' ? x + 4 : x + (device.kind === 'transformer' ? 60 : 30)
-            const labelY = device.kind === 'busbar' ? y - 10 : y + (device.kind === 'transformer' ? 105 : 55)
+            const { x: labelX, y: labelY } = labelPosition(device)
             const size = device.kind === 'transformer' ? 2 : 1
             return <g key={device.id}>
               <g className="editor-device" onPointerDown={event => {
                 setSelectedId(device.id)
                 startDrag(event, { kind: 'device', id: device.id, start: screenPoint(event.clientX, event.clientY), position: device.position, busConnection: device.kind === 'busbar' && mode === 'connect' })
               }}>
+                <DeviceGlyph device={device} />
                 {device.kind === 'busbar' ? <>
-                  <rect x={x} y={y - 6} width={device.length * GRID} height="12" fill="#6600cc" />
                   <rect x={x} y={y - 12} width={device.length * GRID} height="24" fill="transparent" />
-                  {device.taps.map(tap => <circle key={tap.id} cx={x + tap.offset * GRID} cy={y} r="4" fill="white" pointerEvents="none" />)}
                 </> : <>
-                  <g transform={`translate(${x - 50 * size} ${y}) scale(${size})`}>
-                    {device.kind === 'transformer' ? <><TwoWindingTransformer /><path d="M50 0V8" stroke="#6600cc" strokeWidth="2" /><path d="M50 80V100" stroke="#7f7f7f" strokeWidth="2" /></> : <>
-                      {device.kind === 'breaker' ? (device.normalPosition === 'closed' ? <BreakerClosed /> : <BreakerOpen />) :
-                        device.kind === 'disconnector' ? (device.normalPosition === 'closed' ? <DisconnectorClosed /> : <DisconnectorOpen />) :
-                        device.kind === 'automaticBreaker' ? (device.normalPosition === 'closed' ? <AutomaticBreakerClosed /> : <AutomaticBreakerOpen />) :
-                        device.carriagePosition === 'repair' ? <CarriageRepair /> : device.carriagePosition === 'test' ? <CarriageTest /> :
-                        device.normalPosition === 'closed' ? <CarriageClosed /> : <CarriageOpen />}
-                      <path d="M50 0V4 M50 96V100" stroke="#6600cc" strokeWidth="2" />
-                    </>}
-                  </g>
-                  <rect x={x - 25 * size} y={y} width={50 * size} height={100 * size} fill="transparent" />
+                  <rect x={x - 25 * size} y={y} width={50 * size} height={100 * size} fill="transparent"
+                    role={device.kind === 'transformer' ? undefined : 'button'}
+                    aria-label={device.kind === 'transformer' ? undefined : `${labels[device.kind]}: нормальное положение ${device.normalPosition === 'closed' ? 'включён' : 'отключён'}`} />
                 </>}
                 {selectedId === device.id && <rect x={device.kind === 'busbar' ? x - 3 : x - 28 * size} y={device.kind === 'busbar' ? y - 9 : y - 3}
                   width={device.kind === 'busbar' ? device.length * GRID + 6 : 56 * size} height={device.kind === 'busbar' ? 18 : 100 * size + 6}
@@ -249,11 +284,11 @@ function Editor({ active }: { active: boolean }) {
               {device.kind === 'busbar' && selectedId === device.id && <rect x={x + device.length * GRID - 5} y={y - 10} width="10" height="20"
                 fill="#fff" stroke="#2563eb" style={{ cursor: 'ew-resize' }} aria-label="Изменить длину шины"
                 onPointerDown={event => startDrag(event, { kind: 'resizeBus', id: device.id, start: screenPoint(event.clientX, event.clientY), length: device.length })} />}
-              {device.kind !== 'busbar' && mode === 'connect' && (['top', 'bottom'] as const).map(portId => {
+              {device.kind !== 'busbar' && mode === 'connect' && (device.kind === 'earthingSwitch' ? ['top'] as const : ['top', 'bottom'] as const).map(portId => {
                 const point = portPosition(device, portId)!
                 return <circle key={portId} cx={point.x * GRID} cy={point.y * GRID} r="7" fill="#fff" stroke="#2563eb" strokeWidth="2"
                   className="editor-port" aria-label={`${labels[device.kind]}: ${portId === 'top' ? 'верхний' : 'нижний'} вывод`}
-                  onPointerDown={event => { event.stopPropagation(); connect({ deviceId: device.id, portId }) }} />
+                  onPointerDown={event => startDrag(event, { kind: 'port', id: device.id, portId, start: screenPoint(event.clientX, event.clientY), position: device.position })} />
               })}
               {editing?.id === device.id ? <foreignObject x={labelX} y={labelY - 16} width="200" height="32">
                 <input autoFocus aria-label="Диспетчерское наименование" maxLength={200} value={editing.value}

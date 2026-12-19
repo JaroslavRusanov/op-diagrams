@@ -18,6 +18,7 @@ export interface DraftStore {
   status: Status
   validationError: string | null
   dirty: boolean
+  revision: number
   update: (update: Update, preview?: boolean) => void
   commitPreview: () => void
   cancelPreview: () => void
@@ -84,7 +85,7 @@ export function createDraftStore(storage: () => StoragePort) {
       set({ doc, committed: doc, past, future, status: persist(doc), dirty: true, validationError: null })
     }
     return {
-      doc: initial, committed: initial, past: [], future: [], status, dirty: status !== 'empty', validationError: null,
+      doc: initial, committed: initial, past: [], future: [], status, dirty: status !== 'empty', validationError: null, revision: 0,
       update: (update, preview = false) => {
         const doc = typeof update === 'function' ? update(get().doc) : update
         if (preview) set({ doc })
@@ -100,7 +101,11 @@ export function createDraftStore(storage: () => StoragePort) {
         const { past, committed, future } = get()
         if (future.length) restore(future[0], [...past, committed].slice(-HISTORY_LIMIT), future.slice(1))
       },
-      replace: (doc) => commit(doc, true),
+      replace: (doc) => {
+        const previous = get().committed
+        commit(doc, true)
+        if (get().committed !== previous) set({ revision: get().revision + 1 })
+      },
       discardInvalid: () => {
         try {
           storage().setItem(DRAFT_KEY, JSON.stringify(get().committed))

@@ -2,7 +2,9 @@ import { lazy, Suspense, useState } from "react";
 import { can, ROLES, type Role } from "./roles";
 import { useAppStore, useRole } from "./store";
 import "./App.css";
-import FragmentScheme from "./fragment/FragmentScheme";
+import { createDraftStore } from "./editor/draft";
+import SchemePreview from "./editor/SchemePreview";
+import { createOperationalStore } from "./editor/operationalStore";
 
 const Editor = lazy(() => import("./Editor"));
 
@@ -11,8 +13,10 @@ type View = "scheme" | "editor";
 function App() {
   const role = useRole();
   const setRole = useAppStore((state) => state.setRole);
-  const [view, setView] = useState<View>("scheme");
-  const [editorLoaded, setEditorLoaded] = useState(false);
+  const [view, setView] = useState<View>(() => can(role, "createElement") ? "editor" : "scheme");
+  const [editorLoaded, setEditorLoaded] = useState(() => can(role, "createElement"));
+  const [draft] = useState(() => createDraftStore(() => window.sessionStorage));
+  const [operational] = useState(() => createOperationalStore(draft, () => useAppStore.getState().role));
 
   const canEditStructure = can(role, "createElement");
   const activeRole =
@@ -20,7 +24,12 @@ function App() {
 
   const handleRole = (next: Role) => {
     setRole(next);
-    if (!can(next, "createElement")) setView("scheme");
+    if (can(next, "createElement")) {
+      setEditorLoaded(true);
+      setView("editor");
+    } else {
+      setView("scheme");
+    }
   };
 
   const openEditor = () => {
@@ -34,8 +43,7 @@ function App() {
       <header>
         <h1>Оперативные схемы электроустановок</h1>
         <p>
-          Мнемонические схемы с действительным положением коммутационных
-          аппаратов
+          Учебный просмотр и моделирование положений аппаратов
         </p>
 
         <div
@@ -71,7 +79,7 @@ function App() {
           className={view === "scheme" ? "active" : ""}
           onClick={() => setView("scheme")}
         >
-          Схема 10/0,4 кВ
+          Схема
         </button>
         {canEditStructure && (
           <button
@@ -95,7 +103,7 @@ function App() {
         hidden={view !== "scheme"}
         className="scheme-sheet"
       >
-        <FragmentScheme />
+        <SchemePreview draft={draft} operational={operational} role={role} />
       </div>
 
       {editorLoaded && (
@@ -109,7 +117,7 @@ function App() {
             <Suspense
               fallback={<p className="editor-loading">Загрузка редактора…</p>}
             >
-              <Editor active={canEditStructure && view === "editor"} />
+              <Editor draft={draft} active={canEditStructure && view === "editor"} />
             </Suspense>
           ) : null}
         </div>
