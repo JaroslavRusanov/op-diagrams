@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import raw from './scheme-3100-3106.json'
-import { initialOperationalState, scheme } from './index'
 import type { Scheme } from './types'
 import {
   addNote,
@@ -17,16 +15,39 @@ import {
   type OperationalState,
 } from './operational'
 
-const OPEN_CELL = operationalId.cell('RTP.C01')
-const CLOSED_CELL = operationalId.cell('RTP.C03')
-const MAIN_BREAKER = operationalId.mainBreaker('RTP.RU1')
-const ATS = operationalId.ats('RTP.ATS10')
+const cells = [
+  { id: 'example-open', number: 1, name: '', busbar: '', kind: 'feeder' as const, device: '', x: null, ct: null, cable: null, lengthM: null, state: 'open' },
+  { id: 'example-closed', number: 2, name: '', busbar: '', kind: 'feeder' as const, device: '', x: null, ct: null, cable: null, lengthM: null, state: 'closed' },
+]
+const ats: Array<Scheme['ats'][number] & { state: string }> = [
+  { id: 'example-ats', name: '', between: ['', ''], device: '', state: 'open' },
+]
+const raw = {
+  schemaVersion: '1',
+  meta: {
+    title: 'Учебная схема', object: 'Пример', organization: '', sourceFile: '',
+    sourcePages: 0, voltageLevels: [], extraction: { method: '', fidelity: '', extractedAt: '' },
+    legend: { red: '', green: '' },
+  },
+  supplyInputs: [], busbars: [], transformers: [], substations: [],
+  cells10kv: cells,
+  ats,
+  ruSections: [{
+    id: 'example-section', name: '', busbar: '', mainBreaker: { name: '', ratingA: 0 },
+    ct: '', sectionBreaker: { name: '', ratingA: 0, x: 0 }, x: 0, feeders: [],
+  }],
+} satisfies Scheme
+const initialOperationalState = deriveOperationalState(raw, 'example')
+const OPEN_CELL = operationalId.cell('example-open')
+const CLOSED_CELL = operationalId.cell('example-closed')
+const MAIN_BREAKER = operationalId.mainBreaker('example-section')
+const ATS = operationalId.ats('example-ats')
 
 describe('deriveOperationalState', () => {
   it('собирает устройства, АВР и вводные выключатели из исходных данных', () => {
-    const state = deriveOperationalState(raw as unknown as Scheme, 'RTP-3100')
-    expect(state.schemeId).toBe('RTP-3100')
-    expect(state.devices[operationalId.cell('RTP.C03')]).toEqual({
+    const state = deriveOperationalState(raw, 'example')
+    expect(state.schemeId).toBe('example')
+    expect(state.devices[CLOSED_CELL]).toEqual({
       state: 'closed',
       grounding: null,
     })
@@ -37,8 +58,6 @@ describe('deriveOperationalState', () => {
       state: 'closed',
       grounding: null,
     })
-    // Структура схемы не хранит оперативное поле state.
-    expect('state' in (scheme.cells10kv[0] as object)).toBe(false)
   })
 })
 

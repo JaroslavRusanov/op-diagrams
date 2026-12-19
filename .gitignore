@@ -15,6 +15,7 @@
 /.aiforopenide
 /.idea
 /origins
+/.playwright-mcp/
 dist
 dist-ssr
 lerna-debug.log*
