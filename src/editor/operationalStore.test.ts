@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDraftStore } from './draft'
-import { createOperationalStore } from './operationalStore'
+import { createOperationalStore, getOperationalPosition } from './operationalStore'
 import type { Role } from '../roles'
 
 describe('editor operational store', () => {
@@ -32,4 +32,31 @@ describe('editor operational store', () => {
     draft.getState().replace({ ...draft.getState().doc })
     expect(sim.getState().positions.a).toBeUndefined()
   })
+
+  it.each(['toString', 'constructor', '__proto__'])(
+    'treats inherited key %s as unknown and toggles from the displayed normal position',
+    id => {
+      const storage = new Map<string, string>()
+      const draft = createDraftStore(() => ({
+        getItem: key => storage.get(key) ?? null,
+        setItem: (key, value) => { storage.set(key, value) },
+        removeItem: key => { storage.delete(key) },
+      }))
+      draft.getState().update(doc => ({ ...doc, devices: [{
+        id, name: 'QF', kind: 'breaker', voltageKv: 10,
+        position: { x: 0, y: 0 }, normalPosition: 'open',
+      }] }))
+      const operational = createOperationalStore(draft, () => 'dispatch')
+      expect(getOperationalPosition(operational.getState().positions, id)).toBeUndefined()
+      operational.getState().toggle(id)
+      expect(getOperationalPosition(operational.getState().positions, id)).toBe('closed')
+      draft.getState().update(doc => ({ ...doc, name: 'Переименованная схема' }))
+      expect(getOperationalPosition(operational.getState().positions, id)).toBe('closed')
+      operational.getState().toggle(id)
+      expect(getOperationalPosition(operational.getState().positions, id)).toBe('open')
+      expect(draft.getState().doc.devices[0]).toMatchObject({ normalPosition: 'open' })
+      draft.getState().replace({ ...draft.getState().doc })
+      expect(getOperationalPosition(operational.getState().positions, id)).toBeUndefined()
+    },
+  )
 })

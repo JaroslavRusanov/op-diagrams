@@ -16,6 +16,13 @@ interface OperationalStore {
   toggle: (id: string) => void
 }
 
+export function getOperationalPosition(
+  positions: OperationalStore['positions'],
+  id: string,
+): 'open' | 'closed' | undefined {
+  return Object.prototype.hasOwnProperty.call(positions, id) ? positions[id] : undefined
+}
+
 /** Educational state only; it is not telemetry or an operational control system. */
 export function createOperationalStore(draft: StoreApi<DraftStore>, getRole: () => Role) {
   const store = createStore<OperationalStore>((set, get) => ({
@@ -30,7 +37,7 @@ export function createOperationalStore(draft: StoreApi<DraftStore>, getRole: () 
       if (!can(getRole(), 'toggleDevice')) return
       const device = draft.getState().committed.devices.find(item => item.id === id)
       if (!device || device.kind === 'busbar' || device.kind === 'transformer') return
-      const displayed = get().positions[id] ?? device.normalPosition
+      const displayed = getOperationalPosition(get().positions, id) ?? device.normalPosition
       get().setPosition(id, displayed === 'open' ? 'closed' : 'open')
     },
   }))

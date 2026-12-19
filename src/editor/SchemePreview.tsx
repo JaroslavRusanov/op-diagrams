@@ -5,7 +5,7 @@ import { portVoltage, resolvePort, routePoints } from './model'
 import type { DraftStore } from './draft'
 import type { Role } from '../roles'
 import { can } from '../roles'
-import { isSwitch } from './operationalStore'
+import { getOperationalPosition, isSwitch } from './operationalStore'
 import type { createOperationalStore } from './operationalStore'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
@@ -50,7 +50,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
           })}
           {doc.devices.map(device => {
             const label = labelPosition(device)
-            const state = positions[device.id] ?? 'unknown'
+            const state = getOperationalPosition(positions, device.id) ?? 'unknown'
             const actionable = isSwitch(device)
             const x = device.position.x * GRID
             const y = device.position.y * GRID

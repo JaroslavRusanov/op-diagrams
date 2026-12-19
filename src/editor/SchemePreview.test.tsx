@@ -58,4 +58,26 @@ describe('read-only scheme preview', () => {
     expect(editor).not.toContain('>?</text>')
     expect(editor).not.toContain('role="button"')
   })
+
+  it.each(['toString', 'constructor', '__proto__'])(
+    'shows unknown rather than an inherited position for %s',
+    id => {
+      const data = new Map<string, string>([[DRAFT_KEY, JSON.stringify({
+        ...emptyDocument(), devices: [{
+          id, name: 'QF1', kind: 'breaker', voltageKv: 10,
+          position: { x: 2, y: 3 }, normalPosition: 'open',
+        }],
+      })]])
+      const draft = createDraftStore(() => ({
+        getItem: key => data.get(key) ?? null,
+        setItem: (key, value) => { data.set(key, value) },
+        removeItem: key => { data.delete(key) },
+      }))
+      const operational = createOperationalStore(draft, () => 'dispatch')
+      const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="dispatch" />)
+      expect(html).toContain('оперативное положение не подтверждено')
+      expect(html).toContain('stroke="#64748b"')
+      expect(html).not.toContain('>?</text>')
+    },
+  )
 })
