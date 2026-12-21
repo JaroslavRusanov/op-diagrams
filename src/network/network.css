@@ -11,3 +11,9 @@
 .network-scroll svg [role="button"] { cursor: pointer; }
 .network-scroll svg [role="button"]:focus { outline: 2px solid #2563eb; }
 .network-selection button { margin: 3px; }
+.network-viewport { height: min(65vh, 550px); touch-action: none; cursor: grab; }
+.network-viewport svg { min-width: 0; }
+.network-viewport:active { cursor: grabbing; }
+.network-line-list { max-height: 140px; overflow: auto; }
+.network-results { margin: 8px 0; }
+.network-results button { margin: 3px; }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { endpoints, equipment, facilities, layout, lines, normal, operational, position, summary, validateLines } from "./model";
+import { endpoints, equipment, facilities, layout, lines, normal, operational } from "./fixtures/small";
+import { validateLines } from "./model";
+import { position, summary } from "./state";
 
 describe("synthetic network", () => {
   it("uses compatible explicit endpoints, including distinct parallel lines", () => {
