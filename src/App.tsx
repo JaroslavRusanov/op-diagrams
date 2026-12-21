@@ -5,10 +5,11 @@ import "./App.css";
 import { createDraftStore } from "./editor/draft";
 import SchemePreview from "./editor/SchemePreview";
 import { createOperationalStore } from "./editor/operationalStore";
+import NetworkView from "./network/NetworkView";
 
 const Editor = lazy(() => import("./Editor"));
 
-type View = "scheme" | "editor";
+type View = "scheme" | "editor" | "network";
 
 function App() {
   const role = useRole();
@@ -73,6 +74,17 @@ function App() {
         <button
           type="button"
           role="tab"
+          id="tab-network"
+          aria-selected={view === "network"}
+          aria-controls="panel-network"
+          className={view === "network" ? "active" : ""}
+          onClick={() => setView("network")}
+        >
+          Сеть (прототип)
+        </button>
+        <button
+          type="button"
+          role="tab"
           id="tab-scheme"
           aria-selected={view === "scheme"}
           aria-controls="panel-scheme"
@@ -95,6 +107,10 @@ function App() {
           </button>
         )}
       </nav>
+
+      <div id="panel-network" role="tabpanel" aria-labelledby="tab-network" hidden={view !== "network"} className="scheme-sheet">
+        <NetworkView />
+      </div>
 
       <div
         id="panel-scheme"
