@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 
-const purple = '#6600CC'
+const purple = 'var(--symbol-primary, #6600CC)'
 const grey = '#7F7F7F'
 
 function Frame({ children }: { children: ReactNode }) {

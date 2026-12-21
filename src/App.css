@@ -142,6 +142,9 @@ header .role-current {
 
 .symbol-palette h2 { margin: 0 0 8px; font-size: 16px; }
 .symbol-palette p { color: #64748b; font-size: 12px; }
+.symbol-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.symbol-tabs button { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+.symbol-tabs button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 .symbol-list { margin: 0; padding: 0; list-style: none; }
 .symbol-list li {
   display: grid;

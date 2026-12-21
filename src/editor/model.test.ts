@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocument, moveSegment, parseDocument, resolvePort, routePoints } from './model'
+import { emptyDocument, moveSegment, parseDocument, portVoltage, resolvePort, routePoints } from './model'
 import type { Document } from './model'
 
 const doc: Document = {
@@ -56,5 +56,25 @@ describe('editor document', () => {
     expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 10, y: 10 })
     expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toBeNull()
     expect(() => parseDocument({ ...value, schemaVersion: '1.0' })).toThrow()
+  })
+
+  it('round-trips separate voltage classes and rejects incompatible connections', () => {
+    const devices: Document['devices'] = [110, 10, 6, 0.4].map((voltageKv, index) => ({
+      id: `bus-${index}`, name: '', kind: 'busbar', voltageKv: voltageKv as 110 | 10 | 6 | 0.4,
+      position: { x: index * 10, y: 10 }, length: 10, taps: [{ id: 'tap', offset: 0 }],
+    }))
+    const transformer: Document['devices'][number] = { id: 'tr6', name: '', kind: 'transformer', voltageKv: 6, position: { x: 10, y: 20 } }
+    const value: Document = { ...emptyDocument(), schemaVersion: '1.2', devices: [...devices, transformer], connections: [
+      { id: 'hv', from: { deviceId: 'bus-2', portId: 'tap' }, to: { deviceId: 'tr6', portId: 'top' }, route: { mode: 'auto' } },
+      { id: 'lv', from: { deviceId: 'bus-3', portId: 'tap' }, to: { deviceId: 'tr6', portId: 'bottom' }, route: { mode: 'auto' } },
+    ] }
+    expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual(value)
+    expect(portVoltage(value, { deviceId: 'tr6', portId: 'top' })).toBe(6)
+    expect(portVoltage(value, { deviceId: 'tr6', portId: 'bottom' })).toBe(0.4)
+    expect(() => parseDocument({ ...value, schemaVersion: '1.1' })).toThrow()
+    expect(() => parseDocument({ ...value, devices: [...devices, { ...transformer, voltageKv: 110 }] })).toThrow()
+    expect(() => parseDocument({ ...value, connections: [{ ...value.connections[0], from: { deviceId: 'bus-1', portId: 'tap' } }] })).toThrow()
+    expect(() => parseDocument({ ...value, connections: [{ ...value.connections[1], from: { deviceId: 'bus-2', portId: 'tap' } }] })).toThrow()
+    expect(() => parseDocument({ ...value, devices: [{ ...devices[0], voltageKv: 35 }] })).toThrow()
   })
 })

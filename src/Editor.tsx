@@ -3,7 +3,8 @@ import type { DragEvent, PointerEvent } from 'react'
 import { useStore } from 'zustand'
 import type { StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
-import type { PaletteKind } from './fragment/SymbolPalette'
+import { isPaletteSelection } from './editor/palette'
+import type { PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
 import { moveSegment, parseDocument, portPosition, portVoltage, resolvePort, routePoints } from './editor/model'
 import type { Connection, Device, Document, Point, PortRef } from './editor/model'
@@ -13,9 +14,9 @@ import { DeviceGlyph, GRID, labelPosition } from './editor/DeviceGlyph'
 import { applySnap, findSnap } from './editor/snap'
 import { can } from './roles'
 import { useAppStore } from './store'
+import { voltageColor } from './editor/voltage'
 
 const MIME = 'application/x-scheme-device'
-const paletteKinds: PaletteKind[] = ['busbar', 'breaker', 'transformer', 'disconnector', 'automaticBreaker', 'carriage', 'carriage-repair', 'carriage-test', 'earthingSwitch', 'separator']
 const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке', earthingSwitch: 'Заземляющий разъединитель', separator: 'Отделитель' }
 type Drag = { kind: 'device'; id: string; start: Point; position: Point; busConnection: boolean } |
   { kind: 'port'; id: string; portId: string; start: Point; position: Point } |
@@ -64,8 +65,8 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     const p = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse())
     return { x: Math.round(p.x / GRID), y: Math.round(p.y / GRID) }
   }
-  const add = (kind: PaletteKind, position: Point) => {
-    const base = { id: createId(), name: '', position, voltageKv: 10 as const }
+  const add = ({ kind, voltageKv }: PaletteSelection, position: Point) => {
+    const base = { id: createId(), name: '', position, voltageKv }
     let device: Device
     if (kind === 'busbar') device = { ...base, kind, length: 20, taps: [] }
     else if (kind === 'transformer') device = { ...base, kind }
@@ -74,7 +75,9 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       const deviceKind = kind === 'disconnector' || kind === 'automaticBreaker' || kind === 'earthingSwitch' || kind === 'separator' ? kind : 'breaker'
       device = { ...base, kind: deviceKind, normalPosition: 'closed' }
     }
-    setDoc(previous => ({ ...previous, schemaVersion: device.kind === 'earthingSwitch' || device.kind === 'separator' ? '1.1' : previous.schemaVersion, devices: [...previous.devices, device] }))
+    setDoc(previous => ({ ...previous, schemaVersion: voltageKv !== 10 || previous.schemaVersion === '1.2'
+      ? '1.2' : device.kind === 'earthingSwitch' || device.kind === 'separator' ? '1.1' : previous.schemaVersion,
+    devices: [...previous.devices, device] }))
     setSelectedId(device.id)
     setError('')
   }
@@ -140,8 +143,12 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   }
   const drop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault()
-    const kind = event.dataTransfer.getData(MIME)
-    if (paletteKinds.some(item => item === kind)) add(kind as PaletteKind, screenPoint(event.clientX, event.clientY))
+    try {
+      const selection: unknown = JSON.parse(event.dataTransfer.getData(MIME))
+      if (isPaletteSelection(selection)) add(selection, screenPoint(event.clientX, event.clientY))
+    } catch {
+      setError('Не удалось добавить элемент из палитры.')
+    }
   }
   const importFile = async (file: File) => {
     try {
@@ -171,7 +178,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const pointsText = (points: Point[]) => points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
 
   return <div className="editor-layout">
-    <SymbolPalette onAdd={kind => add(kind, { x: 20, y: 20 })} />
+    <SymbolPalette onAdd={selection => add(selection, { x: 20, y: 20 })} />
     <div className="editor-workspace">
       <div className="palette">
         <button type="button" aria-pressed={mode === 'select'} onClick={() => { setMode('select'); setPending(null) }}>Выбор</button>
@@ -249,7 +256,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             if (!from || !to) return null
             const points = routePoints(from, to, connection.route)
             return <g key={connection.id}>
-              <polyline points={pointsText(points)} fill="none" stroke={portVoltage(doc, connection.from) === 0.4 ? '#7f7f7f' : '#6600cc'} strokeWidth="2" pointerEvents="none" />
+              <polyline points={pointsText(points)} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" pointerEvents="none" />
               {points.slice(0, -1).map((a, index) => {
                 const b = points[index + 1]
                 if (a.x === b.x && a.y === b.y) return null
