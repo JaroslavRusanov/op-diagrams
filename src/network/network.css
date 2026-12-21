@@ -1,0 +1,13 @@
+.network-prototype { padding: 16px; font: 14px Arial, sans-serif; }
+.network-prototype h2, .network-prototype h3, .network-prototype h4 { margin: 12px 0; }
+.network-prototype p { margin: 10px 0; line-height: 1.4; }
+.network-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.network-prototype button, .network-prototype input, .network-prototype select { padding: 6px 9px; font: inherit; }
+.network-prototype button { cursor: pointer; }
+.network-prototype button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
+.network-scroll { overflow: auto; border: 1px solid #cbd5e1; background: white; }
+.network-scroll svg { display: block; min-width: 600px; height: auto; }
+.network-scroll svg text { font: 13px Arial, sans-serif; fill: #111; }
+.network-scroll svg [role="button"] { cursor: pointer; }
+.network-scroll svg [role="button"]:focus { outline: 2px solid #2563eb; }
+.network-selection button { margin: 3px; }
