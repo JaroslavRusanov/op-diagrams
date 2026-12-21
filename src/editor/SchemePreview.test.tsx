@@ -7,6 +7,23 @@ import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
 describe('read-only scheme preview', () => {
+  it('renders a crossing symbol for independent lines', () => {
+    const device = (id: string, x: number, y: number) => ({
+      id, name: '', kind: 'breaker', voltageKv: 10, position: { x, y }, normalPosition: 'open',
+    })
+    const doc = { ...emptyDocument(), devices: [
+      device('a', 0, 0), device('b', 20, 0), device('c', 10, -20), device('d', 10, 10),
+    ], connections: [
+      { id: 'h', from: { deviceId: 'a', portId: 'top' }, to: { deviceId: 'b', portId: 'top' }, route: { mode: 'auto' } },
+      { id: 'v', from: { deviceId: 'c', portId: 'top' }, to: { deviceId: 'd', portId: 'top' }, route: { mode: 'auto' } },
+    ] }
+    const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('A 5 5 0 0 1 105 0')
+    expect(html).not.toContain('Не все пересечения линий оформлены однозначно')
+  })
+
   it('displays transformer power in МВА', () => {
     const doc = { ...emptyDocument(), schemaVersion: '1.4', devices: [{
       id: 'tr', name: 'Т1', kind: 'transformer', voltageKv: 10,

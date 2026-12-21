@@ -24,6 +24,7 @@ import { formatTransformerPower } from './editor/power'
 import { findCrossings } from './editor/crossings'
 import { selectDevices, selectionRect } from './editor/marquee'
 import { moveGroup } from './editor/moveGroup'
+import { lineJumps } from './editor/lineJumps'
 
 const MIME = 'application/x-scheme-device'
 const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке', earthingSwitch: 'Заземляющий разъединитель', separator: 'Отделитель' }
@@ -73,6 +74,10 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const activeRef = useRef(active)
   const selected = doc.devices.find(item => item.id === selectedId)
   const crossingCheck = useMemo(() => findCrossings(doc), [doc])
+  const jumps = useMemo(() => lineJumps(doc), [doc])
+  const unresolvedCrossings = crossingCheck.crossings.filter(crossing => !jumps.crossings.some(point =>
+    crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y &&
+    point.x === crossing.from.x && point.y === crossing.from.y))
 
   useLayoutEffect(() => { activeRef.current = active }, [active])
 
@@ -468,7 +473,9 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             if (!from || !to) return null
             const points = routePoints(from, to, connection.route)
             return <g key={connection.id}>
-              <polyline points={pointsText(points)} fill="none" stroke={selectedConnectionId === connection.id ? '#2563eb' : voltageColor(portVoltage(doc, connection.from))} strokeWidth={selectedConnectionId === connection.id ? 4 : 2} pointerEvents="none" />
+              {jumps.paths.has(connection.id)
+                ? <path d={jumps.paths.get(connection.id)} fill="none" stroke={selectedConnectionId === connection.id ? '#2563eb' : voltageColor(portVoltage(doc, connection.from))} strokeWidth={selectedConnectionId === connection.id ? 4 : 2} pointerEvents="none" />
+                : <polyline points={pointsText(points)} fill="none" stroke={selectedConnectionId === connection.id ? '#2563eb' : voltageColor(portVoltage(doc, connection.from))} strokeWidth={selectedConnectionId === connection.id ? 4 : 2} pointerEvents="none" />}
               {points.slice(0, -1).map((a, index) => {
                 const b = points[index + 1]
                 if (a.x === b.x && a.y === b.y) return null
@@ -495,7 +502,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
               })}
             </g>
           })}
-          {crossingCheck.crossings.map((crossing, index) => crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y
+          {unresolvedCrossings.map((crossing, index) => crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y
             ? <circle key={index} cx={crossing.from.x * GRID} cy={crossing.from.y * GRID} r={8 / camera.zoom} fill="none" stroke="#f59e0b" strokeWidth={3 / camera.zoom} pointerEvents="none" />
             : <line key={index} x1={crossing.from.x * GRID} y1={crossing.from.y * GRID} x2={crossing.to.x * GRID} y2={crossing.to.y * GRID} stroke="#f59e0b" strokeWidth={6 / camera.zoom} opacity="0.7" pointerEvents="none" />)}
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
@@ -641,8 +648,8 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           candidateIssue || (targetPoint ? 'Допустимый вывод: нажмите или отпустите для соединения.' : '') : ''}
       </p>}
       <p className="editor-warning">Учебный редактор: УГО требуют проверки специалистом; не использовать для оперативных переключений.</p>
-      {crossingCheck.incomplete ? <p className="editor-warning">Проверка пересечений линий неполная: превышен лимит сегментов или результатов. Проверьте схему вручную.</p> :
-        crossingCheck.crossings.length > 0 && <p className="editor-warning">Обнаружены пересечения или наложения линий. Они не создают электрическую связь; проверьте выделенные места вручную.</p>}
+      {crossingCheck.incomplete || jumps.incomplete ? <p className="editor-warning">Проверка пересечений линий неполная: превышен лимит сегментов или результатов. Проверьте схему вручную.</p> :
+        unresolvedCrossings.length > 0 && <p className="editor-warning">Обнаружены неоднозначные пересечения или наложения линий. Они не создают электрическую связь; проверьте выделенные места вручную.</p>}
       <p className="editor-hint">Рамка слева направо выделяет элементы целиком, справа налево — пересечённые. Средняя кнопка или пробел с перетаскиванием — панорама; двойной щелчок по пустому месту — вся схема; Ctrl/⌘ + колесо — масштаб.</p>
       {selectedIds.length > 0 && <p className="editor-hint" role="status">Выбрано элементов: {selectedIds.length}. Перетащите любой выбранный элемент для перемещения группы.</p>}
       <p className="editor-hint">Двойной щелчок внутри аппарата меняет нормальное положение: красный — включён, зелёный — отключён. Цвета — экранная индикация, не оформление по ГОСТ.</p>
