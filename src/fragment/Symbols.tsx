@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 const purple = 'var(--symbol-primary, #6600CC)'
 const grey = '#7F7F7F'
@@ -123,53 +123,3 @@ export function ArcSuppressionReactor() { return <Frame><path d="M50 4V20" /><Co
 export function Fuse() { return <Frame><path d="M50 4V96" /><rect x="41" y="30" width="18" height="40" /></Frame> }
 export function CouplingFilter() { return <Frame><rect x="28" y="30" width="44" height="40" /><text x="50" y="56" textAnchor="middle" fill="#111" stroke="none" fontFamily="Arial" fontSize="16">ФП</text></Frame> }
 
-export const symbols: { name: string; Component: ComponentType }[] = [
-  { name: 'Шина', Component: Busbar },
-  { name: 'Ответвление шины', Component: BusbarBranch },
-  { name: 'Отпайки от шин', Component: BusbarTaps },
-  { name: 'Концевая муфта кабельной ЛЭП', Component: CableTermination },
-  { name: 'Заземление', Component: Earth },
-  { name: 'Трансформатор двухобмоточный', Component: TwoWindingTransformer },
-  { name: 'Трансформатор двухобмоточный с регулированием', Component: RegulatedTwoWindingTransformer },
-  { name: 'Трансформатор трёхобмоточный', Component: ThreeWindingTransformer },
-  { name: 'Трансформатор трёхобмоточный с регулированием', Component: RegulatedThreeWindingTransformer },
-  { name: 'Трансформатор с расщеплённой вторичной обмоткой', Component: SplitWindingTransformer },
-  { name: 'Трансформатор с расщеплённой обмоткой и регулированием', Component: RegulatedSplitWindingTransformer },
-  { name: 'Автотрансформатор', Component: Autotransformer },
-  { name: 'Автотрансформатор с регулированием', Component: RegulatedAutotransformer },
-  { name: 'Автотрансформатор с третичной обмоткой', Component: TertiaryAutotransformer },
-  { name: 'Вольтодобавочный трансформатор', Component: BoosterTransformer },
-  { name: 'Трансформатор тока', Component: CurrentTransformer },
-  { name: 'Трансформатор напряжения', Component: VoltageTransformer },
-  { name: 'Трансформатор напряжения с двумя вторичными обмотками', Component: DoubleSecondaryVoltageTransformer },
-  { name: 'Реактор', Component: Reactor },
-  { name: 'Сдвоенный реактор', Component: DoubleReactor },
-  { name: 'Генератор', Component: Generator },
-  { name: 'Двигатель', Component: Motor },
-  { name: 'Синхронный компенсатор', Component: SynchronousCompensator },
-  { name: 'Батарея статических конденсаторов', Component: CapacitorBank },
-  { name: 'Выключатель включён', Component: BreakerClosed },
-  { name: 'Выключатель отключён', Component: BreakerOpen },
-  { name: 'Тележка в рабочем положении, выключатель включён', Component: CarriageClosed },
-  { name: 'Тележка в рабочем положении, выключатель отключён', Component: CarriageOpen },
-  { name: 'Тележка в ремонтном положении', Component: CarriageRepair },
-  { name: 'Тележка в контрольном положении', Component: CarriageTest },
-  { name: 'Разъединитель включён', Component: DisconnectorClosed },
-  { name: 'Разъединитель отключён', Component: DisconnectorOpen },
-  { name: 'Заземляющий разъединитель включён', Component: EarthingSwitchClosed },
-  { name: 'Заземляющий разъединитель отключён', Component: EarthingSwitchOpen },
-  { name: 'Короткозамыкатель отключён', Component: ShortCircuiterOpen },
-  { name: 'Отделитель включён', Component: SeparatorClosed },
-  { name: 'Отделитель отключён', Component: SeparatorOpen },
-  { name: 'Автоматический выключатель включён', Component: AutomaticBreakerClosed },
-  { name: 'Автоматический выключатель отключён', Component: AutomaticBreakerOpen },
-  { name: 'Резистор', Component: Resistor },
-  { name: 'Ограничитель перенапряжения', Component: SurgeArrester },
-  { name: 'Разрядник', Component: Arrester },
-  { name: 'Искровой промежуток', Component: SparkGap },
-  { name: 'Конденсатор', Component: Capacitor },
-  { name: 'Высокочастотный заградитель ЛЭП', Component: HighFrequencyTrap },
-  { name: 'Дугогасящий реактор', Component: ArcSuppressionReactor },
-  { name: 'Предохранитель плавкий', Component: Fuse },
-  { name: 'Фильтр присоединения', Component: CouplingFilter },
-]

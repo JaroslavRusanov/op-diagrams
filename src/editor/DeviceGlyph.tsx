@@ -2,8 +2,7 @@ import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpe
 import type { Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
-
-export const GRID = 10
+import { GRID } from './glyphGeometry'
 
 export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, showDeviation = false }: { device: Device; position?: 'open' | 'closed' | 'unknown'; showNormalWhenUnknown?: boolean; showDeviation?: boolean }) {
   const x = device.position.x * GRID
@@ -36,11 +35,3 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
   </g>
 }
 
-export function labelPosition(device: Device) {
-  const x = device.position.x * GRID
-  const y = device.position.y * GRID
-  return {
-    x: device.kind === 'busbar' ? x + 4 : x + (device.kind === 'transformer' ? 60 : 30),
-    y: device.kind === 'busbar' ? y - 10 : y + (device.kind === 'transformer' ? 105 : 55),
-  }
-}

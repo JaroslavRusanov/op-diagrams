@@ -10,7 +10,8 @@ import { moveSegment, parseDocument, portPosition, portVoltage, removeConnection
 import type { Connection, Device, Document, Point, PortRef } from './editor/model'
 import { fileBlob, MAX_FILE_BYTES } from './editor/draft'
 import type { DraftStore } from './editor/draft'
-import { DeviceGlyph, GRID, labelPosition } from './editor/DeviceGlyph'
+import { DeviceGlyph } from './editor/DeviceGlyph'
+import { GRID, labelPosition } from './editor/glyphGeometry'
 import { applySnap, findSnap } from './editor/snap'
 import { can } from './roles'
 import { useAppStore } from './store'
@@ -89,16 +90,19 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   }, [active])
 
   useEffect(() => {
-    if (!active) {
+    if (!active) return
+    return () => {
       draft.getState().cancelPreview()
-      setDrag(null)
       marqueeRef.current = null
-      setMarquee(null)
-      setPending(null)
-      setPendingTap(null)
-      setPlacement(null)
       spaceRef.current = false
       panRef.current = null
+      if (!activeRef.current) {
+        setDrag(null)
+        setMarquee(null)
+        setPending(null)
+        setPendingTap(null)
+        setPlacement(null)
+      }
     }
   }, [active, draft])
 

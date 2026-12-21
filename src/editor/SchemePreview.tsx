@@ -1,6 +1,7 @@
 import { useStore } from 'zustand'
 import type { StoreApi } from 'zustand'
-import { DeviceGlyph, GRID, labelPosition } from './DeviceGlyph'
+import { DeviceGlyph } from './DeviceGlyph'
+import { GRID, labelPosition } from './glyphGeometry'
 import { portVoltage, resolvePort, routePoints } from './model'
 import type { DraftStore } from './draft'
 import type { Role } from '../roles'
