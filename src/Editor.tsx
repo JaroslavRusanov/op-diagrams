@@ -22,10 +22,13 @@ import { connectionIssue, nearbyPorts, withPreviewTaps } from './editor/connecti
 import { applyDeviceProperties } from './editor/properties'
 import { formatTransformerPower } from './editor/power'
 import { findCrossings } from './editor/crossings'
+import { selectDevices, selectionRect } from './editor/marquee'
+import { moveGroup } from './editor/moveGroup'
 
 const MIME = 'application/x-scheme-device'
 const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке', earthingSwitch: 'Заземляющий разъединитель', separator: 'Отделитель' }
 type Drag = { kind: 'device'; id: string; start: Point; position: Point; busConnection: boolean } |
+  { kind: 'group'; start: Point; ids: string[]; original: Document; revision: number } |
   { kind: 'port'; id: string; portId: string; start: Point; position: Point } |
   { kind: 'segment'; id: string; start: Point; points: Point[]; index: number } |
   { kind: 'resizeBus'; id: string; start: Point; length: number }
@@ -43,6 +46,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
   const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null)
   const [placement, setPlacement] = useState<PaletteSelection | null>(null)
   const [mode, setMode] = useState<'select' | 'connect'>('select')
@@ -51,12 +55,13 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const [hover, setHover] = useState<Point | null>(null)
   const [hoverExact, setHoverExact] = useState<Point | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [marquee, setMarquee] = useState<{ start: Point; end: Point } | null>(null)
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
   const [error, setError] = useState('')
   const [camera, setCamera] = useState<Camera>(initialCamera)
   const [size, setSize] = useState<Size>({ width: 1100, height: 700 })
-  const [hand, setHand] = useState(false)
   const spaceRef = useRef(false)
+  const marqueeRef = useRef<{ start: Point; end: Point; clientX: number; clientY: number; moved: boolean } | null>(null)
   const panRef = useRef<{ x: number; y: number; camera: Camera } | null>(null)
   const lastPanRef = useRef(-Infinity)
   const captureRef = useRef<number | null>(null)
@@ -87,6 +92,8 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     if (!active) {
       draft.getState().cancelPreview()
       setDrag(null)
+      marqueeRef.current = null
+      setMarquee(null)
       setPending(null)
       setPendingTap(null)
       setPlacement(null)
@@ -119,7 +126,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     const svg = svgRef.current
     if (!svg || !active) return
     const wheel = (event: WheelEvent) => {
-      if ((!event.ctrlKey && !event.metaKey) || editing || drag || panRef.current) return
+      if ((!event.ctrlKey && !event.metaKey) || editing || drag || panRef.current || marqueeRef.current) return
       const point = screenPoint(event.clientX, event.clientY)
       if (!point) return
       event.preventDefault()
@@ -143,6 +150,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       ? '1.2' : device.kind === 'earthingSwitch' || device.kind === 'separator' ? '1.1' : previous.schemaVersion,
     devices: [...previous.devices, device] }))
     setSelectedId(device.id)
+    setSelectedIds([])
     setSelectedConnectionId(null)
     setError('')
   }
@@ -159,7 +167,20 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   }
   const movePointer = (event: PointerEvent<SVGSVGElement>) => {
     if (panRef.current) {
+      if (event.clientX !== panRef.current.x || event.clientY !== panRef.current.y) lastPanRef.current = performance.now()
       setCamera(panCamera(panRef.current.camera, { x: event.clientX - panRef.current.x, y: event.clientY - panRef.current.y }))
+      return
+    }
+    if (marqueeRef.current) {
+      const point = screenPoint(event.clientX, event.clientY)
+      if (!point) return
+      const current = marqueeRef.current
+      current.end = { x: point.x / GRID, y: point.y / GRID }
+      if (Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) >= 4) {
+        current.moved = true
+        lastPanRef.current = performance.now()
+      }
+      setMarquee({ start: current.start, end: current.end })
       return
     }
     const point = gridPoint(event.clientX, event.clientY)
@@ -169,7 +190,10 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     setHover(point)
     if (!drag) return
     if (point.x !== drag.start.x || point.y !== drag.start.y) movedRef.current = true
-    if (drag.kind === 'device' || drag.kind === 'port') {
+    if (drag.kind === 'group') {
+      if (drag.revision !== draft.getState().revision) return
+      draft.getState().update(moveGroup(drag.original, drag.ids, { x: point.x - drag.start.x, y: point.y - drag.start.y }), true)
+    } else if (drag.kind === 'device' || drag.kind === 'port') {
       const position = { x: drag.position.x + point.x - drag.start.x, y: drag.position.y + point.y - drag.start.y }
       patchDevice(drag.id, device => ({ ...device, position }), true)
     } else if (drag.kind === 'resizeBus') {
@@ -240,7 +264,11 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
-      draft.getState().replace(next); setSelectedId(null); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
+      const pointerId = captureRef.current
+      captureRef.current = null; panRef.current = null; marqueeRef.current = null
+      if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
+      draft.getState().cancelPreview(); setDrag(null); setMarquee(null)
+      draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
     }
@@ -280,14 +308,14 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
         x: Math.round((camera.x + size.width / (2 * camera.zoom)) / GRID),
         y: Math.round((camera.y + size.height / (2 * camera.zoom)) / GRID),
       }); setPending(null); setPendingTap(null); setMode('select')
-      setHand(false); setError(''); svgRef.current?.focus()
+      setError(''); svgRef.current?.focus()
     }} />
     <div className="editor-workspace">
       <div className="palette">
         <button type="button" aria-pressed={mode === 'select' && !placement} onClick={() => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null) }}>Выбор</button>
-        <button type="button" aria-pressed={mode === 'connect'} onClick={() => { setMode('connect'); setPending(null); setPendingTap(null); setPlacement(null) }}>Связать</button>
-        <button type="button" disabled={!past.length || !!drag} onClick={() => { draft.getState().undo(); setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedConnectionId(null) }}>Отменить</button>
-        <button type="button" disabled={!future.length || !!drag} onClick={() => { draft.getState().redo(); setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedConnectionId(null) }}>Повторить</button>
+        <button type="button" aria-pressed={mode === 'connect'} onClick={() => { setMode('connect'); setSelectedIds([]); setPending(null); setPendingTap(null); setPlacement(null) }}>Связать</button>
+        <button type="button" disabled={!past.length || !!drag} onClick={() => { draft.getState().undo(); setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null) }}>Отменить</button>
+        <button type="button" disabled={!future.length || !!drag} onClick={() => { draft.getState().redo(); setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null) }}>Повторить</button>
         <button type="button" onClick={save}>Сохранить JSON</button>
         <button type="button" onClick={() => fileRef.current?.click()}>Открыть JSON</button>
         <button type="button" disabled={status === 'invalid' || status === 'unreadable'} onClick={() => {
@@ -297,10 +325,10 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           captureRef.current = null
           panRef.current = null
           if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
+          marqueeRef.current = null; setMarquee(null)
           setDrag(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
-          setSelectedId(null); setSelectedConnectionId(null); setMode('select'); setError('')
+          setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setMode('select'); setError('')
         }}>Сбросить черновик</button>
-        <button type="button" aria-pressed={hand} onClick={() => setHand(value => !value)}>Рука</button>
         <button type="button" aria-label="Уменьшить масштаб" onClick={() => zoomCenter(clampZoom(camera.zoom / 1.25))}>−</button>
         <span className="editor-zoom" aria-live="polite">{Math.round(camera.zoom * 100)}%</span>
         <button type="button" aria-label="Увеличить масштаб" onClick={() => zoomCenter(clampZoom(camera.zoom * 1.25))}>+</button>
@@ -332,29 +360,44 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       <p className="editor-warning">Учебный редактор: УГО требуют проверки специалистом; не использовать для оперативных переключений.</p>
       {crossingCheck.incomplete ? <p className="editor-warning">Проверка пересечений линий неполная: превышен лимит сегментов или результатов. Проверьте схему вручную.</p> :
         crossingCheck.crossings.length > 0 && <p className="editor-warning">Обнаружены пересечения или наложения линий. Они не создают электрическую связь; проверьте выделенные места вручную.</p>}
-      <p className="editor-hint">Рука или пробел с перетаскиванием — панорама; Ctrl/⌘ + колесо — масштаб под указателем.</p>
+      <p className="editor-hint">Рамка слева направо выделяет элементы целиком, справа налево — пересечённые. Средняя кнопка или пробел с перетаскиванием — панорама; двойной щелчок по пустому месту — вся схема; Ctrl/⌘ + колесо — масштаб.</p>
+      {selectedIds.length > 0 && <p className="editor-hint" role="status">Выбрано элементов: {selectedIds.length}. Перетащите любой выбранный элемент для перемещения группы.</p>}
       <p className="editor-hint">Двойной щелчок внутри аппарата меняет нормальное положение: красный — включён, зелёный — отключён. Цвета — экранная индикация, не оформление по ГОСТ.</p>
       {error && <p className="editor-error" role="alert">{error}</p>}
       <div className="canvas-container">
         <svg ref={svgRef} className="editor-canvas" viewBox={`${camera.x} ${camera.y} ${size.width / camera.zoom} ${size.height / camera.zoom}`} tabIndex={0} aria-label="Поле редактора схемы"
           onDragOver={event => { if (event.dataTransfer.types.includes(MIME)) event.preventDefault() }} onDrop={drop}
           onPointerDownCapture={event => {
-            if (event.button !== 0 || drag || editing) return
-            if (hand || spaceRef.current) {
+            if (drag || editing || marqueeRef.current || panRef.current) return
+            if (event.button === 1 || (event.button === 0 && spaceRef.current)) {
               event.preventDefault(); event.stopPropagation()
-              lastPanRef.current = performance.now()
               panRef.current = { x: event.clientX, y: event.clientY, camera }
               captureRef.current = event.pointerId
               svgRef.current?.setPointerCapture(event.pointerId)
-            } else if (placement) {
+            } else if (event.button !== 0) return
+            else if (placement) {
               const point = gridPoint(event.clientX, event.clientY)
               event.stopPropagation()
               if (point) { add(placement, point); setPlacement(null); setHover(null) }
+            } else if (mode === 'select' && event.target === event.currentTarget) {
+              const point = screenPoint(event.clientX, event.clientY)
+              if (!point) return
+              const start = { x: point.x / GRID, y: point.y / GRID }
+              marqueeRef.current = { start, end: start, clientX: event.clientX, clientY: event.clientY, moved: false }
+              setMarquee({ start, end: start })
+              captureRef.current = event.pointerId
+              svgRef.current?.setPointerCapture(event.pointerId)
             }
           }}
           onPointerMove={movePointer} onPointerUp={event => {
             captureRef.current = null
             if (panRef.current) { panRef.current = null; return }
+            if (marqueeRef.current) {
+              const current = marqueeRef.current
+              marqueeRef.current = null; setMarquee(null)
+              if (current.moved) setSelectedIds(selectDevices(doc.devices, current.start, current.end))
+              return
+            }
             if ((drag?.kind === 'device' || drag?.kind === 'port') && movedRef.current && mode === 'connect' && !pending) {
               const current = draft.getState().doc
               const snap = findSnap(current, drag.id, drag.kind === 'port' ? drag.portId : undefined)
@@ -377,9 +420,9 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
               if (exact) connect({ deviceId: drag.id, portId: drag.portId }, null, { x: exact.x / GRID, y: exact.y / GRID })
             }
             setDrag(null)
-          }} onPointerCancel={() => { captureRef.current = null; panRef.current = null; draft.getState().cancelPreview(); setDrag(null) }}
+          }} onPointerCancel={() => { captureRef.current = null; panRef.current = null; marqueeRef.current = null; setMarquee(null); draft.getState().cancelPreview(); setDrag(null) }}
           onPointerLeave={() => { setHover(null); setHoverExact(null) }}
-          onLostPointerCapture={() => { captureRef.current = null; panRef.current = null; draft.getState().cancelPreview(); setDrag(null) }}
+          onLostPointerCapture={() => { captureRef.current = null; panRef.current = null; marqueeRef.current = null; setMarquee(null); draft.getState().cancelPreview(); setDrag(null) }}
           onBlur={() => { spaceRef.current = false }}
           onKeyUp={event => { if (event.code === 'Space') spaceRef.current = false }}
           onKeyDown={event => {
@@ -397,13 +440,16 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             if (event.key === 'Escape') {
               const pointerId = captureRef.current
               panRef.current = null; captureRef.current = null
+              marqueeRef.current = null; setMarquee(null)
               if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
               draft.getState().cancelPreview(); setDrag(null); setPending(null); setPendingTap(null); setPlacement(null); setMode('select')
             }
           }}
           onDoubleClick={event => {
-            if (mode !== 'select' || placement || hand || spaceRef.current || panRef.current ||
+            if (placement || spaceRef.current || panRef.current ||
                 performance.now() - lastPanRef.current < 600 || !active || !can(useAppStore.getState().role, 'editElement')) return
+            if (event.target === event.currentTarget) { fit(); return }
+            if (mode !== 'select') return
             const point = gridPoint(event.clientX, event.clientY)
             if (!point) return
             const matches = doc.devices.filter(device =>
@@ -415,7 +461,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             if (device.kind === 'carriage' && device.carriagePosition !== 'work') return
             patchDevice(device.id, d => d.kind !== 'busbar' && d.kind !== 'transformer' ? { ...d, normalPosition: d.normalPosition === 'open' ? 'closed' : 'open' } : d)
           }}
-          onPointerDown={event => { if (event.target === event.currentTarget && mode === 'select') { setSelectedId(null); setSelectedConnectionId(null) } }}>
+          onPointerDown={event => { if (event.button === 0 && event.target === event.currentTarget && mode === 'select') { setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null) } }}>
           <defs><pattern id="editor-grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#e8edf3" strokeWidth="0.5" /></pattern></defs>
           <rect x={camera.x} y={camera.y} width={size.width / camera.zoom} height={size.height / camera.zoom} fill="url(#editor-grid)" pointerEvents="none" />
           <g ref={contentRef}>
@@ -442,6 +488,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
                     const chosen = nearby.length > 1 ? nearby.find(item => item.id === selectedConnectionId) : nearby[0]
                     if (!chosen) return
                     setSelectedId(null)
+                    setSelectedIds([])
                     if (selectedConnectionId !== chosen.id) { setSelectedConnectionId(chosen.id); setError(''); return }
                     if (chosen.ambiguous) { setError('Рядом несколько сегментов: выберите точку дальше от излома.'); return }
                     const start = gridPoint(event.clientX, event.clientY)
@@ -463,10 +510,16 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             const size = device.kind === 'transformer' ? 2 : 1
             return <g key={device.id}>
               <g className="editor-device" onPointerDown={event => {
-                setSelectedId(device.id)
+                if (event.button !== 0) return
                 setSelectedConnectionId(null)
                 const start = gridPoint(event.clientX, event.clientY)
-                if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position, busConnection: device.kind === 'busbar' && mode === 'connect' })
+                if (mode === 'select' && selectedIds.includes(device.id)) {
+                  if (start) startDrag(event, { kind: 'group', start, ids: selectedIds, original: draft.getState().committed, revision: draft.getState().revision })
+                } else {
+                  setSelectedIds([])
+                  setSelectedId(device.id)
+                  if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position, busConnection: device.kind === 'busbar' && mode === 'connect' })
+                }
               }}>
                 <DeviceGlyph device={device} />
                 {device.kind === 'busbar' ? <>
@@ -476,7 +529,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
                     role={device.kind === 'transformer' ? undefined : 'button'}
                     aria-label={device.kind === 'transformer' ? undefined : `${labels[device.kind]}: нормальное положение ${device.normalPosition === 'closed' ? 'включён' : 'отключён'}`} />
                 </>}
-                {selectedId === device.id && <rect x={device.kind === 'busbar' ? x - 3 : x - 28 * size} y={device.kind === 'busbar' ? y - 9 : y - 3}
+                {(selectedId === device.id || selectedIds.includes(device.id)) && <rect x={device.kind === 'busbar' ? x - 3 : x - 28 * size} y={device.kind === 'busbar' ? y - 9 : y - 3}
                   width={device.kind === 'busbar' ? device.length * GRID + 6 : 56 * size} height={device.kind === 'busbar' ? 18 : 100 * size + 6}
                   fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}
               </g>
@@ -496,7 +549,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
                   onBlur={() => { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) }} />
               </foreignObject> : <text x={labelX} y={labelY} className="editor-label" onDoubleClick={event => {
                 event.stopPropagation()
-                if (mode === 'select' && !placement && !hand && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
+                if (mode === 'select' && !placement && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
                   setEditing({ id: device.id, value: device.name })
                 }
               }}>
@@ -506,23 +559,21 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             </g>
           })}
           </g>
+          {marquee && (() => {
+            const rect = selectionRect(marquee.start, marquee.end)
+            const color = marquee.end.x >= marquee.start.x ? '#2563eb' : '#16a34a'
+            return <rect x={rect.left * GRID} y={rect.top * GRID} width={(rect.right - rect.left) * GRID} height={(rect.bottom - rect.top) * GRID}
+              fill={color} fillOpacity="0.16" stroke={color} strokeWidth={1.5 / camera.zoom} strokeDasharray={`${5 / camera.zoom} ${3 / camera.zoom}`} pointerEvents="none" />
+          })()}
           {placement && hover && <g opacity="0.5" pointerEvents="none" aria-label="Предпросмотр размещения">
             <DeviceGlyph device={paletteDevice(placement, hover, 'placement-preview')} />
           </g>}
         </svg>
-      </div>
-      <div className="toolbar">
-        {doc.connections.length > 0 && <label>Выбранная линия <select value={selectedConnectionId ?? ''} onChange={event => {
-          setSelectedConnectionId(event.target.value || null); setSelectedId(null); setError('')
-        }}>
-          <option value="">Не выбрана</option>
-          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
-        </select></label>}
-        {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
-          setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))
-          setSelectedConnectionId(null)
-        }}>Удалить линию</button>}
-        {selected && <><form className="editor-properties" aria-label="Свойства элемента"
+        {selected && <div className="toolbar editor-floating-toolbar" style={{
+          left: Math.max(0, Math.min(size.width - 270, (selected.position.x * GRID - camera.x +
+            (selected.kind === 'busbar' ? selected.length * GRID : selected.kind === 'transformer' ? 50 : 25)) * camera.zoom + 12)),
+          top: Math.max(0, Math.min(size.height - 260, (selected.position.y * GRID - camera.y) * camera.zoom - 12)),
+        }}><form className="editor-properties" aria-label="Свойства элемента"
           key={JSON.stringify([selected.id, selected.name, selected.kind === 'transformer' ? selected.powerKva : null, selected.kind !== 'busbar' && selected.kind !== 'transformer' ? selected.normalPosition : null])}
           onSubmit={event => {
             event.preventDefault()
@@ -559,7 +610,19 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             })
             setSelectedId(null); setPending(null)
           }}>Удалить</button>
-        </>}
+        </div>}
+      </div>
+      <div className="toolbar">
+        {doc.connections.length > 0 && <label>Выбранная линия <select value={selectedConnectionId ?? ''} onChange={event => {
+          setSelectedConnectionId(event.target.value || null); setSelectedId(null); setSelectedIds([]); setError('')
+        }}>
+          <option value="">Не выбрана</option>
+          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
+        </select></label>}
+        {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
+          setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))
+          setSelectedConnectionId(null)
+        }}>Удалить линию</button>}
       </div>
     </div>
   </div>
