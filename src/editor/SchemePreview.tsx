@@ -7,6 +7,7 @@ import type { Role } from '../roles'
 import { can } from '../roles'
 import { getOperationalPosition, isSwitch } from './operationalStore'
 import type { createOperationalStore } from './operationalStore'
+import { voltageColor } from './voltage'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
   const doc = useStore(draft, state => state.committed)
@@ -46,7 +47,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
             const to = resolvePort(doc, connection.to)
             if (!from || !to) return null
             const points = routePoints(from, to, connection.route).map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
-            return <polyline key={connection.id} points={points} fill="none" stroke={portVoltage(doc, connection.from) === 0.4 ? '#7f7f7f' : '#6600cc'} strokeWidth="2" />
+            return <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
           })}
           {doc.devices.map(device => {
             const label = labelPosition(device)

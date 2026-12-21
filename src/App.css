@@ -142,6 +142,9 @@ header .role-current {
 
 .symbol-palette h2 { margin: 0 0 8px; font-size: 16px; }
 .symbol-palette p { color: #64748b; font-size: 12px; }
+.symbol-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.symbol-tabs button { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+.symbol-tabs button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 .symbol-list { margin: 0; padding: 0; list-style: none; }
 .symbol-list li {
   display: grid;
@@ -173,7 +176,7 @@ header .role-current {
 .editor-hint { color: #475569; }
 .editor-warning { color: #854d0e; }
 .editor-error { color: #b91c1c; }
-.editor-canvas { display: block; touch-action: none; background: white; }
+.editor-canvas { display: block; width: 100%; height: min(70vh, 700px); min-height: 350px; touch-action: none; background: white; }
 .editor-zoom { align-self: center; min-width: 3em; text-align: center; }
 .scheme-preview { overflow: auto; }
 .scheme-preview svg { display: block; width: 100%; min-width: 700px; height: auto; }

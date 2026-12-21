@@ -37,4 +37,15 @@ describe('device position indicator', () => {
     expect(render('closed', true)).not.toContain('>?</text>')
     expect(render('open', false)).not.toContain('>?</text>')
   })
+
+  it('renders busbars, switches and each transformer winding by voltage', () => {
+    const render = (item: Device) => renderToStaticMarkup(<svg><DeviceGlyph device={item} /></svg>)
+    for (const [voltageKv, color] of [[110, '#0099FF'], [10, '#6600CC'], [6, '#006600'], [0.4, '#7F7F7F']] as const) {
+      expect(render({ ...device, voltageKv })).toContain(`--symbol-primary:${color}`)
+      expect(render({ id: 'bus', name: '', position: { x: 0, y: 0 }, kind: 'busbar', voltageKv, length: 10, taps: [] })).toContain(`fill="${color}"`)
+    }
+    const transformer = render({ id: 'tr', name: '', position: { x: 0, y: 0 }, kind: 'transformer', voltageKv: 6 })
+    expect(transformer).toContain('--symbol-primary:#006600')
+    expect(transformer).toContain('stroke="#7F7F7F"')
+  })
 })
