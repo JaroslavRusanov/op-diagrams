@@ -233,12 +233,13 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     }
   }
   const importFile = async (file: File) => {
+    const revision = draft.getState().revision
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error('Файл слишком большой (максимум 2 МБ).')
       const next = parseDocument(JSON.parse(await file.text()) as unknown)
-      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement')) return
+      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
-      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement')) return
+      if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       draft.getState().replace(next); setSelectedId(null); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
@@ -289,6 +290,16 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
         <button type="button" disabled={!future.length || !!drag} onClick={() => { draft.getState().redo(); setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedConnectionId(null) }}>Повторить</button>
         <button type="button" onClick={save}>Сохранить JSON</button>
         <button type="button" onClick={() => fileRef.current?.click()}>Открыть JSON</button>
+        <button type="button" disabled={status === 'invalid' || status === 'unreadable'} onClick={() => {
+          if (!window.confirm('Сбросить черновик и историю правок? Это действие нельзя отменить.')) return
+          if (!draft.getState().reset()) return
+          const pointerId = captureRef.current
+          captureRef.current = null
+          panRef.current = null
+          if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
+          setDrag(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
+          setSelectedId(null); setSelectedConnectionId(null); setMode('select'); setError('')
+        }}>Сбросить черновик</button>
         <button type="button" aria-pressed={hand} onClick={() => setHand(value => !value)}>Рука</button>
         <button type="button" aria-label="Уменьшить масштаб" onClick={() => zoomCenter(clampZoom(camera.zoom / 1.25))}>−</button>
         <span className="editor-zoom" aria-live="polite">{Math.round(camera.zoom * 100)}%</span>

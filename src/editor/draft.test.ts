@@ -13,6 +13,45 @@ function memoryStorage(initial?: string) {
 }
 
 describe('editor draft', () => {
+  it('resets the saved draft and history without restoring it on reload', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => storage)
+    store.getState().update(doc => ({ ...doc, name: 'ТП' }))
+    store.getState().update(doc => ({ ...doc, name: 'preview' }), true)
+    expect(store.getState().reset()).toBe(true)
+    expect(store.getState()).toMatchObject({ doc: emptyDocument(), past: [], future: [], status: 'empty', dirty: false })
+    expect(storage.getItem(DRAFT_KEY)).toBeNull()
+    expect(createDraftStore(() => storage).getState().doc).toEqual(emptyDocument())
+  })
+
+  it('keeps the document and history when storage removal fails', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => ({ ...storage, removeItem: () => { throw new Error('failed') } }))
+    store.getState().update(doc => ({ ...doc, name: 'ТП' }))
+    const before = store.getState()
+    expect(store.getState().reset()).toBe(false)
+    expect(store.getState().doc).toEqual(before.doc)
+    expect(store.getState().past).toEqual(before.past)
+    expect(store.getState().validationError).toContain('Не удалось сбросить')
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('ТП')
+  })
+
+  it('protects invalid saved content from reset', () => {
+    const storage = memoryStorage('{broken')
+    const store = createDraftStore(() => storage)
+    expect(store.getState().reset()).toBe(false)
+    expect(storage.getItem(DRAFT_KEY)).toBe('{broken')
+  })
+
+  it('migrates legacy transformer power consistently on restoration and export', async () => {
+    const legacy = { ...emptyDocument(), devices: [{ id: 'tr', name: 'Т1', kind: 'transformer' as const,
+      voltageKv: 10 as const, position: { x: 1, y: 2 } }] }
+    const storage = memoryStorage(JSON.stringify(legacy))
+    const restored = createDraftStore(() => storage).getState().doc
+    expect(restored).toEqual({ ...legacy, schemaVersion: '1.4', devices: [{ ...legacy.devices[0], powerKva: null }] })
+    expect(JSON.parse(await fileBlob(legacy).text())).toEqual(restored)
+  })
+
   it('undoes and redoes a connection deletion together with its automatic tap', () => {
     const store = createDraftStore(() => memoryStorage())
     const doc = { ...emptyDocument(), schemaVersion: '1.3' as const, devices: [

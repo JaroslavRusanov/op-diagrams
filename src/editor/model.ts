@@ -131,11 +131,11 @@ export function parseDocument(value: unknown): Document {
     } else if (item.kind === 'transformer') {
       if ('powerKva' in item && item.powerKva !== null &&
           (typeof item.powerKva !== 'number' || !Number.isFinite(item.powerKva) || item.powerKva <= 0)) return fail()
-      devices.push({ ...base, kind: 'transformer', ...('powerKva' in item ? { powerKva: item.powerKva as number | null } : {}) })
+      devices.push({ ...base, kind: 'transformer', powerKva: (item.powerKva ?? null) as number | null })
     }
     else return fail()
   }
-  const doc: Document = { schemaVersion: value.schemaVersion, id: value.id, name: value.name, devices, connections: [] }
+  const doc: Document = { schemaVersion: devices.some(device => device.kind === 'transformer') ? '1.4' : value.schemaVersion, id: value.id, name: value.name, devices, connections: [] }
   const usedPorts = new Set<string>()
   for (const item of value.connections) {
     if (!object(item) || !only(item, ['id', 'from', 'to', 'route']) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||

@@ -15,7 +15,7 @@ describe('editor document', () => {
   it('validates and round-trips transformer power without inventing legacy values', () => {
     const transformer = { id: 'tr', name: 'Т1', kind: 'transformer' as const, voltageKv: 10 as const, position: { x: 0, y: 0 } }
     const legacy = { ...emptyDocument(), devices: [transformer] }
-    expect(parseDocument(legacy)).toEqual(legacy)
+    expect(parseDocument(legacy)).toEqual({ ...legacy, schemaVersion: '1.4', devices: [{ ...transformer, powerKva: null }] })
     for (const powerKva of [null, 400, 6.3]) {
       const value = { ...legacy, schemaVersion: '1.4' as const, devices: [{ ...transformer, powerKva }] }
       expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual(value)
@@ -24,6 +24,18 @@ describe('editor document', () => {
       expect(() => parseDocument({ ...legacy, schemaVersion: '1.4', devices: [{ ...transformer, powerKva }] })).toThrow()
     }
     expect(() => parseDocument({ ...legacy, schemaVersion: '1.3', devices: [{ ...transformer, powerKva: 400 }] })).toThrow()
+  })
+
+  it('preserves legacy IDs, tap provenance and manual routes when migrating power', () => {
+    const legacy: Document = { ...doc, devices: [...doc.devices, {
+      id: 'tr', name: 'Т1', kind: 'transformer', voltageKv: 10, position: { x: 15, y: 30 },
+    }], connections: [...doc.connections, {
+      id: 'tr-wire', from: { deviceId: 'qf', portId: 'bottom' }, to: { deviceId: 'tr', portId: 'top' },
+      route: { mode: 'manual', via: [{ x: 15, y: 30 }, { x: 20, y: 30 }] },
+    }] }
+    const migrated = parseDocument(legacy)
+    expect(migrated).toEqual({ ...legacy, schemaVersion: '1.4', devices: [...doc.devices, { ...legacy.devices[2], powerKva: null }] })
+    expect(parseDocument(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated)
   })
 
   it.each([6, 10] as const)('round-trips the %s/0.4 kV training chain', voltageKv => {
@@ -91,7 +103,8 @@ describe('editor document', () => {
       { ...base, id: 'tr', kind: 'transformer' },
     ]
     const value = { ...emptyDocument(), devices }
-    expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual(value)
+    expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual({ ...value, schemaVersion: '1.4', devices: devices.map(device =>
+      device.kind === 'transformer' ? { ...device, powerKva: null } : device) })
     expect(resolvePort(value, { deviceId: 'tr', portId: 'bottom' })).toEqual({ x: 10, y: 30 })
     expect(() => parseDocument({ ...value, devices: [{ ...devices[2], normalPosition: 'closed' }] })).toThrow()
   })
@@ -118,7 +131,8 @@ describe('editor document', () => {
       { id: 'hv', from: { deviceId: 'bus-2', portId: 'tap' }, to: { deviceId: 'tr6', portId: 'top' }, route: { mode: 'auto' } },
       { id: 'lv', from: { deviceId: 'bus-3', portId: 'tap' }, to: { deviceId: 'tr6', portId: 'bottom' }, route: { mode: 'auto' } },
     ] }
-    expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual(value)
+    expect(parseDocument(JSON.parse(JSON.stringify(value)))).toEqual({ ...value, schemaVersion: '1.4',
+      devices: [...devices, { ...transformer, powerKva: null }] })
     expect(portVoltage(value, { deviceId: 'tr6', portId: 'top' })).toBe(6)
     expect(portVoltage(value, { deviceId: 'tr6', portId: 'bottom' })).toBe(0.4)
     expect(() => parseDocument({ ...value, schemaVersion: '1.1' })).toThrow()

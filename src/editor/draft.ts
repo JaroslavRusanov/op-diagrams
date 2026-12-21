@@ -25,12 +25,13 @@ export interface DraftStore {
   undo: () => void
   redo: () => void
   replace: (doc: Document) => void
+  reset: () => boolean
   discardInvalid: () => void
 }
 
 export function fileBlob(doc: Document): Blob {
-  parseDocument(doc)
-  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
+  const normalized = parseDocument(doc)
+  const blob = new Blob([JSON.stringify(normalized, null, 2)], { type: 'application/json' })
   if (blob.size > MAX_FILE_BYTES) throw new Error('Схема превышает лимит JSON 2 МБ.')
   return blob
 }
@@ -65,7 +66,7 @@ export function createDraftStore(storage: () => StoragePort) {
     const commit = (doc: Document, clearHistory = false) => {
       const state = get()
       try {
-        parseDocument(doc)
+        doc = parseDocument(doc)
       } catch {
         set({ doc: state.committed, validationError: 'Изменение не сохранено: схема выходит за допустимые ограничения.' })
         return
@@ -105,6 +106,20 @@ export function createDraftStore(storage: () => StoragePort) {
         const previous = get().committed
         commit(doc, true)
         if (get().committed !== previous) set({ revision: get().revision + 1 })
+      },
+      reset: () => {
+        const state = get()
+        if (state.status === 'invalid' || state.status === 'unreadable') return false
+        try {
+          storage().removeItem(DRAFT_KEY)
+        } catch {
+          set({ validationError: 'Не удалось сбросить черновик в хранилище. Текущая схема и история сохранены.' })
+          return false
+        }
+        const empty = emptyDocument()
+        set({ doc: empty, committed: empty, past: [], future: [], status: 'empty', dirty: false,
+          validationError: null, revision: state.revision + 1 })
+        return true
       },
       discardInvalid: () => {
         try {
