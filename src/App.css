@@ -247,6 +247,19 @@ header .role-current {
   flex-wrap: wrap;
 }
 
+.editor-properties {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.editor-properties label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .toolbar button {
   padding: 8px 16px;
   border: none;

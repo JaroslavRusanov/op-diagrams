@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, PointerEvent } from 'react'
 import { useStore } from 'zustand'
 import type { StoreApi } from 'zustand'
@@ -6,7 +6,7 @@ import SymbolPalette from './fragment/SymbolPalette'
 import { isPaletteSelection } from './editor/palette'
 import type { PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
-import { moveSegment, parseDocument, portPosition, portVoltage, resolvePort, routePoints } from './editor/model'
+import { moveSegment, parseDocument, portPosition, portVoltage, removeConnections, resolvePort, routePoints } from './editor/model'
 import type { Connection, Device, Document, Point, PortRef } from './editor/model'
 import { fileBlob, MAX_FILE_BYTES } from './editor/draft'
 import type { DraftStore } from './editor/draft'
@@ -19,6 +19,9 @@ import { clampZoom, fitCamera, initialCamera, panCamera, zoomCamera } from './ed
 import type { Camera, Size } from './editor/camera'
 import { hitSegments } from './editor/hitTest'
 import { connectionIssue, nearbyPorts, withPreviewTaps } from './editor/connectionTarget'
+import { applyDeviceProperties } from './editor/properties'
+import { formatTransformerPower } from './editor/power'
+import { findCrossings } from './editor/crossings'
 
 const MIME = 'application/x-scheme-device'
 const labels: Record<Device['kind'], string> = { busbar: 'Шина', breaker: 'Выключатель', transformer: 'Трансформатор', disconnector: 'Разъединитель', automaticBreaker: 'Автоматический выключатель', carriage: 'Выключатель на тележке', earthingSwitch: 'Заземляющий разъединитель', separator: 'Отделитель' }
@@ -30,7 +33,7 @@ type Drag = { kind: 'device'; id: string; start: Point; position: Point; busConn
 function paletteDevice({ kind, voltageKv }: PaletteSelection, position: Point, id: string): Device {
   const base = { id, name: '', position, voltageKv }
   if (kind === 'busbar') return { ...base, kind, length: 20, taps: [] }
-  if (kind === 'transformer') return { ...base, kind }
+  if (kind === 'transformer') return { ...base, kind, powerKva: null }
   if (kind.startsWith('carriage')) return { ...base, kind: 'carriage', normalPosition: kind === 'carriage' ? 'closed' : 'open', carriagePosition: kind === 'carriage-repair' ? 'repair' : kind === 'carriage-test' ? 'test' : 'work' }
   const deviceKind = kind === 'disconnector' || kind === 'automaticBreaker' || kind === 'earthingSwitch' || kind === 'separator' ? kind : 'breaker'
   return { ...base, kind: deviceKind, normalPosition: 'closed' }
@@ -63,6 +66,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const movedRef = useRef(false)
   const activeRef = useRef(active)
   const selected = doc.devices.find(item => item.id === selectedId)
+  const crossingCheck = useMemo(() => findCrossings(doc), [doc])
 
   useLayoutEffect(() => { activeRef.current = active }, [active])
 
@@ -135,7 +139,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   }
   const add = ({ kind, voltageKv }: PaletteSelection, position: Point) => {
     const device = paletteDevice({ kind, voltageKv }, position, createId())
-    setDoc(previous => ({ ...previous, schemaVersion: voltageKv !== 10 || previous.schemaVersion === '1.2'
+    setDoc(previous => ({ ...previous, schemaVersion: device.kind === 'transformer' || previous.schemaVersion === '1.4' ? '1.4' : previous.schemaVersion === '1.3' ? '1.3' : voltageKv !== 10 || previous.schemaVersion === '1.2'
       ? '1.2' : device.kind === 'earthingSwitch' || device.kind === 'separator' ? '1.1' : previous.schemaVersion,
     devices: [...previous.devices, device] }))
     setSelectedId(device.id)
@@ -184,7 +188,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const attachTap = (current: Document, tap: NonNullable<typeof pendingTap>): Document => ({
     ...current,
     devices: current.devices.map(device => device.id === tap.deviceId && device.kind === 'busbar'
-      ? { ...device, taps: [...device.taps, { id: tap.id, offset: tap.offset }] }
+      ? { ...device, taps: [...device.taps, { id: tap.id, offset: tap.offset, automatic: true }] }
       : device),
   })
   const connect = (endpoint: PortRef, tap: typeof pendingTap = null, pointer: Point) => {
@@ -207,7 +211,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     const issue = connectionIssue(nextDoc, pending, endpoint)
     if (issue) { setError(issue); return }
     const connection: Connection = { id: createId(), from: pending, to: endpoint, route: { mode: 'auto' } }
-    setDoc({ ...nextDoc, connections: [...nextDoc.connections, connection] })
+    setDoc({ ...nextDoc, schemaVersion: (pendingTap || tap) && nextDoc.schemaVersion !== '1.4' ? '1.3' : nextDoc.schemaVersion, connections: [...nextDoc.connections, connection] })
     setPending(null)
     setPendingTap(null)
     setError('')
@@ -255,8 +259,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const connectionDoc = pending && pendingTap ? attachTap(doc, pendingTap) : doc
   const targetRadius = Math.min(1, 7 / (camera.zoom * GRID))
   const targetDoc = pending && hoverExact ? withPreviewTaps(connectionDoc, hoverExact, targetRadius) : connectionDoc
-  const nearby = pending && hoverExact ? nearbyPorts(targetDoc, hoverExact, targetRadius)
-    .filter(port => port.deviceId !== pending.deviceId || port.portId !== pending.portId) : []
+  const nearby = pending && hoverExact ? nearbyPorts(targetDoc, hoverExact, targetRadius) : []
   const candidate = nearby.length === 1 ? nearby[0] : null
   const candidateIssue = pending && candidate ? connectionIssue(targetDoc, pending, candidate) : null
   const targetPoint = candidate && !candidateIssue ? resolvePort(targetDoc, candidate) : null
@@ -264,6 +267,10 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const dragSnap = mode === 'connect' && !pending && drag && (drag.kind === 'device' || drag.kind === 'port')
     ? findSnap(doc, drag.id, drag.kind === 'port' ? drag.portId : undefined) : null
   const snapPoint = dragSnap?.kind === 'match' ? resolvePort(doc, dragSnap.to) : null
+  const snapPreview = dragSnap?.kind === 'match' ? applySnap(doc, dragSnap, '__preview__') : null
+  const snapFrom = snapPreview && dragSnap?.kind === 'match' ? resolvePort(snapPreview, dragSnap.from) : null
+  const snapTo = snapPreview && dragSnap?.kind === 'match' ? resolvePort(snapPreview, dragSnap.to) : null
+  const snapRoute = snapFrom && snapTo ? routePoints(snapFrom, snapTo, { mode: 'auto' }) : []
   const pointsText = (points: Point[]) => points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
 
   return <div className="editor-layout">
@@ -312,6 +319,8 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             candidateIssue || (targetPoint ? 'Допустимый вывод: нажмите для соединения.' : '') : ''}
       </p>}
       <p className="editor-warning">Учебный редактор: УГО требуют проверки специалистом; не использовать для оперативных переключений.</p>
+      {crossingCheck.incomplete ? <p className="editor-warning">Проверка пересечений линий неполная: превышен лимит сегментов или результатов. Проверьте схему вручную.</p> :
+        crossingCheck.crossings.length > 0 && <p className="editor-warning">Обнаружены пересечения или наложения линий. Они не создают электрическую связь; проверьте выделенные места вручную.</p>}
       <p className="editor-hint">Рука или пробел с перетаскиванием — панорама; Ctrl/⌘ + колесо — масштаб под указателем.</p>
       <p className="editor-hint">Двойной щелчок внутри аппарата меняет нормальное положение: красный — включён, зелёный — отключён. Цвета — экранная индикация, не оформление по ГОСТ.</p>
       {error && <p className="editor-error" role="alert">{error}</p>}
@@ -430,7 +439,11 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
               })}
             </g>
           })}
+          {crossingCheck.crossings.map((crossing, index) => crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y
+            ? <circle key={index} cx={crossing.from.x * GRID} cy={crossing.from.y * GRID} r={8 / camera.zoom} fill="none" stroke="#f59e0b" strokeWidth={3 / camera.zoom} pointerEvents="none" />
+            : <line key={index} x1={crossing.from.x * GRID} y1={crossing.from.y * GRID} x2={crossing.to.x * GRID} y2={crossing.to.y * GRID} stroke="#f59e0b" strokeWidth={6 / camera.zoom} opacity="0.7" pointerEvents="none" />)}
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
+          {snapRoute.length > 1 && <polyline points={pointsText(snapRoute)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
           {targetPoint && <circle cx={targetPoint.x * GRID} cy={targetPoint.y * GRID} r={10 / camera.zoom} fill="none" stroke="#2563eb" strokeWidth={2 / camera.zoom} pointerEvents="none" />}
           {snapPoint && <circle cx={snapPoint.x * GRID} cy={snapPoint.y * GRID} r={10 / camera.zoom} fill="none" stroke="#2563eb" strokeWidth={2 / camera.zoom} pointerEvents="none" />}
           {doc.devices.map(device => {
@@ -470,9 +483,15 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
                   onChange={event => setEditing({ ...editing, value: event.target.value })}
                   onKeyDown={event => { if (event.key === 'Enter') { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) } else if (event.key === 'Escape') setEditing(null) }}
                   onBlur={() => { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) }} />
-              </foreignObject> : <text x={labelX} y={labelY} className="editor-label" onDoubleClick={event => { event.stopPropagation(); setEditing({ id: device.id, value: device.name }) }}>
+              </foreignObject> : <text x={labelX} y={labelY} className="editor-label" onDoubleClick={event => {
+                event.stopPropagation()
+                if (mode === 'select' && !placement && !hand && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
+                  setEditing({ id: device.id, value: device.name })
+                }
+              }}>
                 {device.name || 'Двойной щелчок: наименование'}
               </text>}
+              {device.kind === 'transformer' && device.powerKva != null && <text x={labelX} y={labelY + 18} className="editor-label" pointerEvents="none">{formatTransformerPower(device.powerKva)}</text>}
             </g>
           })}
           </g>
@@ -489,18 +508,44 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
         </select></label>}
         {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
-          setDoc(previous => ({ ...previous, connections: previous.connections.filter(item => item.id !== selectedConnectionId) }))
+          setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))
           setSelectedConnectionId(null)
         }}>Удалить линию</button>}
-        {selected && <><span className="badge">{labels[selected.kind]}</span>
-          {selected.kind !== 'busbar' && selected.kind !== 'transformer' && !(selected.kind === 'carriage' && selected.carriagePosition !== 'work') && <button type="button" onClick={() => patchDevice(selected.id, d => d.kind !== 'busbar' && d.kind !== 'transformer' ? { ...d, normalPosition: d.normalPosition === 'open' ? 'closed' : 'open' } : d)}>
-            Нормальное положение: {selected.normalPosition === 'open' ? 'отключён' : 'включён'}
-          </button>}
+        {selected && <><form className="editor-properties" aria-label="Свойства элемента"
+          key={JSON.stringify([selected.id, selected.name, selected.kind === 'transformer' ? selected.powerKva : null, selected.kind !== 'busbar' && selected.kind !== 'transformer' ? selected.normalPosition : null])}
+          onSubmit={event => {
+            event.preventDefault()
+            const data = new FormData(event.currentTarget)
+            try {
+              const next = applyDeviceProperties(selected, {
+                name: String(data.get('name') ?? ''),
+                normalPosition: String(data.get('normalPosition') ?? ''),
+                powerKva: String(data.get('powerKva') ?? ''),
+              })
+              setDoc(previous => ({ ...previous, schemaVersion: next.kind === 'transformer' ? '1.4' : previous.schemaVersion,
+                devices: previous.devices.map(device => device.id === selected.id ? next : device) }))
+              setError('')
+            } catch (reason) {
+              setError(reason instanceof Error ? reason.message : 'Не удалось изменить свойства.')
+            }
+          }}>
+            <span className="badge">{labels[selected.kind]}</span>
+            <label>Диспетчерское наименование <input name="name" maxLength={200} defaultValue={selected.name} /></label>
+            {selected.kind === 'transformer' && <label>Номинальная мощность, кВА <input name="powerKva" type="number" min="0" step="any" defaultValue={selected.powerKva ?? ''} /></label>}
+            {selected.kind !== 'busbar' && selected.kind !== 'transformer' && <label>Нормальное положение <select name="normalPosition" defaultValue={selected.normalPosition}>
+              <option value="open">Отключён</option>
+              <option value="closed" disabled={selected.kind === 'carriage' && selected.carriagePosition !== 'work'}>Включён</option>
+            </select></label>}
+            <button type="submit">Применить свойства</button>
+          </form>
           {selected.kind === 'busbar' && <><button type="button" onClick={() => patchDevice(selected.id, d => d.kind === 'busbar' ? { ...d, length: Math.min(200, d.length + 1) } : d)}>Удлинить шину</button>
             <button type="button" disabled={selected.length <= 4 || selected.taps.some(tap => tap.offset >= selected.length)} onClick={() => patchDevice(selected.id, d => d.kind === 'busbar' ? { ...d, length: d.length - 1 } : d)}>Укоротить шину</button></>}
           <button type="button" className="danger" onClick={() => {
             if (!window.confirm('Удалить элемент и подключённые линии?')) return
-            setDoc(previous => ({ ...previous, devices: previous.devices.filter(d => d.id !== selected.id), connections: previous.connections.filter(c => c.from.deviceId !== selected.id && c.to.deviceId !== selected.id) }))
+            setDoc(previous => {
+              const next = removeConnections(previous, c => c.from.deviceId === selected.id || c.to.deviceId === selected.id)
+              return { ...next, devices: next.devices.filter(d => d.id !== selected.id) }
+            })
             setSelectedId(null); setPending(null)
           }}>Удалить</button>
         </>}

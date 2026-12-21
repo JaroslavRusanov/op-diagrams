@@ -8,6 +8,7 @@ import { can } from '../roles'
 import { getOperationalPosition, isSwitch } from './operationalStore'
 import type { createOperationalStore } from './operationalStore'
 import { voltageColor } from './voltage'
+import { formatTransformerPower } from './power'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
   const doc = useStore(draft, state => state.committed)
@@ -20,7 +21,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
     const y = device.position.y * GRID
     const label = labelPosition(device)
     return [{ x: x - 100, y: y - 40 }, {
-      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + device.name.length * 14),
+      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + Math.max(device.name.length, device.kind === 'transformer' ? formatTransformerPower(device.powerKva).length : 0) * 14),
       y: y + (device.kind === 'transformer' ? 230 : 130),
     }]
   })
@@ -70,6 +71,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
                   operational.getState().toggle(device.id)
                 }} />}
               {device.name && <text x={label.x} y={label.y} className="scheme-preview-label">{device.name}</text>}
+              {device.kind === 'transformer' && device.powerKva != null && <text x={label.x} y={label.y + 18} className="scheme-preview-label">{formatTransformerPower(device.powerKva)}</text>}
             </g>
           })}
         </svg>

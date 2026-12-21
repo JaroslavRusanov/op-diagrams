@@ -7,6 +7,19 @@ import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
 describe('read-only scheme preview', () => {
+  it('displays transformer power in МВА', () => {
+    const doc = { ...emptyDocument(), schemaVersion: '1.4', devices: [{
+      id: 'tr', name: 'Т1', kind: 'transformer', voltageKv: 10,
+      position: { x: 2, y: 3 }, powerKva: 1250,
+    }] }
+    const draft = createDraftStore(() => ({
+      getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {},
+    }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('1,25 МВА')
+  })
+
   it('renders committed draft, not a transient preview or editor controls', () => {
     const data = new Map<string, string>([[DRAFT_KEY, JSON.stringify({
       ...emptyDocument(), devices: [{
