@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDraftStore, DRAFT_KEY, fileBlob, MAX_FILE_BYTES } from './draft'
-import { emptyDocument } from './model'
+import { emptyDocument, parseDocument, removeConnections } from './model'
 
 function memoryStorage(initial?: string) {
   const data = new Map<string, string>()
@@ -13,6 +13,60 @@ function memoryStorage(initial?: string) {
 }
 
 describe('editor draft', () => {
+  it('resets the saved draft and history without restoring it on reload', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => storage)
+    store.getState().update(doc => ({ ...doc, name: 'ТП' }))
+    store.getState().update(doc => ({ ...doc, name: 'preview' }), true)
+    expect(store.getState().reset()).toBe(true)
+    expect(store.getState()).toMatchObject({ doc: emptyDocument(), past: [], future: [], status: 'empty', dirty: false })
+    expect(storage.getItem(DRAFT_KEY)).toBeNull()
+    expect(createDraftStore(() => storage).getState().doc).toEqual(emptyDocument())
+  })
+
+  it('keeps the document and history when storage removal fails', () => {
+    const storage = memoryStorage()
+    const store = createDraftStore(() => ({ ...storage, removeItem: () => { throw new Error('failed') } }))
+    store.getState().update(doc => ({ ...doc, name: 'ТП' }))
+    const before = store.getState()
+    expect(store.getState().reset()).toBe(false)
+    expect(store.getState().doc).toEqual(before.doc)
+    expect(store.getState().past).toEqual(before.past)
+    expect(store.getState().validationError).toContain('Не удалось сбросить')
+    expect(createDraftStore(() => storage).getState().doc.name).toBe('ТП')
+  })
+
+  it('protects invalid saved content from reset', () => {
+    const storage = memoryStorage('{broken')
+    const store = createDraftStore(() => storage)
+    expect(store.getState().reset()).toBe(false)
+    expect(storage.getItem(DRAFT_KEY)).toBe('{broken')
+  })
+
+  it('migrates legacy transformer power consistently on restoration and export', async () => {
+    const legacy = { ...emptyDocument(), devices: [{ id: 'tr', name: 'Т1', kind: 'transformer' as const,
+      voltageKv: 10 as const, position: { x: 1, y: 2 } }] }
+    const storage = memoryStorage(JSON.stringify(legacy))
+    const restored = createDraftStore(() => storage).getState().doc
+    expect(restored).toEqual({ ...legacy, schemaVersion: '1.4', devices: [{ ...legacy.devices[0], powerKva: null }] })
+    expect(JSON.parse(await fileBlob(legacy).text())).toEqual(restored)
+  })
+
+  it('undoes and redoes a connection deletion together with its automatic tap', () => {
+    const store = createDraftStore(() => memoryStorage())
+    const doc = { ...emptyDocument(), schemaVersion: '1.3' as const, devices: [
+      { id: 'bus', name: '', kind: 'busbar' as const, voltageKv: 10 as const, position: { x: 0, y: 0 }, length: 10, taps: [{ id: 'tap', offset: 2, automatic: true as const }] },
+      { id: 'breaker', name: '', kind: 'breaker' as const, voltageKv: 10 as const, position: { x: 2, y: 10 }, normalPosition: 'closed' as const },
+    ], connections: [{ id: 'wire', from: { deviceId: 'bus', portId: 'tap' }, to: { deviceId: 'breaker', portId: 'top' }, route: { mode: 'auto' as const } }] }
+    store.getState().update(doc)
+    store.getState().update(previous => removeConnections(previous, () => true))
+    expect(store.getState().doc.connections).toHaveLength(0)
+    store.getState().undo()
+    expect(store.getState().doc).toEqual(doc)
+    store.getState().redo()
+    expect(store.getState().doc.devices[0]).toMatchObject({ taps: [] })
+  })
+
   it('saves committed changes and restores them without history', () => {
     const storage = memoryStorage()
     const store = createDraftStore(() => storage)
@@ -128,5 +182,37 @@ describe('editor draft', () => {
       route: { mode: 'manual' as const, via: Array.from({ length: 200 }, () => ({ x: 0, y: 0 })) },
     }))
     expect(() => fileBlob({ ...emptyDocument(), devices, connections })).toThrow('лимит')
+  })
+
+  it('round-trips a UTF-8 document exactly at the export limit and rejects one byte more', async () => {
+    const devices = Array.from({ length: 1000 }, (_, i) => ({
+      id: `d${i}`, name: i === 0 ? 'ТП' : '', kind: 'breaker' as const, voltageKv: 10 as const,
+      position: { x: 0, y: 0 }, normalPosition: 'closed' as const,
+    }))
+    const make = (count: number) => ({
+      ...emptyDocument(), devices,
+      connections: devices.map((device, i) => ({
+        id: `c${i}`, from: { deviceId: device.id, portId: 'bottom' },
+        to: { deviceId: devices[(i + 1) % devices.length].id, portId: 'top' },
+        route: { mode: 'manual' as const, via: Array.from({ length: Math.min(200, Math.max(0, count - i * 200)) }, () => ({ x: 0, y: 0 })) },
+      })),
+    })
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value, null, 2)).length
+    let low = 0, high = 200_000
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2)
+      if (bytes(make(middle)) <= MAX_FILE_BYTES) low = middle
+      else high = middle - 1
+    }
+    const value = make(low)
+    const remaining = MAX_FILE_BYTES - bytes(value)
+    expect(remaining).toBeLessThanOrEqual(198)
+    value.devices[0].name += 'x'.repeat(remaining)
+    const blob = fileBlob(value)
+    expect(blob.size).toBe(MAX_FILE_BYTES)
+    expect(parseDocument(JSON.parse(await blob.text()))).toEqual(value)
+    value.devices[0].name += 'x'
+    expect(bytes(value)).toBe(MAX_FILE_BYTES + 1)
+    expect(() => fileBlob(value)).toThrow('лимит')
   })
 })

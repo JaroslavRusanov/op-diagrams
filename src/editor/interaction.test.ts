@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectionIssue, nearbyPorts, withPreviewTaps } from './connectionTarget'
+import { connectionIssue, nearbyPorts, wireTarget, withPreviewTaps } from './connectionTarget'
 import { hitSegments } from './hitTest'
 import { emptyDocument } from './model'
 import type { Document } from './model'
@@ -50,5 +50,13 @@ describe('editor interaction targets', () => {
     expect(nearbyPorts(preview, { x: 14.1, y: 20 }, 0.3)).toHaveLength(1)
     expect(bus.taps).toEqual([])
     expect(nearbyPorts(original, { x: 14.1, y: 20 }, 0.3)).toEqual([])
+    expect(wireTarget(original, { x: 14.1, y: 20 }, 0.3)).toEqual({ kind: 'tap', deviceId: 'bus', offset: 4 })
+    expect(wireTarget(original, { x: 15, y: 25 }, 0.3)).toMatchObject({ kind: 'error' })
+    expect(bus.taps).toEqual([])
+  })
+
+  it('distinguishes existing ports and rejects ambiguous wire targets', () => {
+    expect(wireTarget(doc, { x: 0, y: 10 }, 0.1)).toEqual({ kind: 'port', ref: { deviceId: 'a', portId: 'bottom' } })
+    expect(wireTarget(doc, { x: 5, y: 5 }, 0.1)).toMatchObject({ kind: 'error' })
   })
 })

@@ -1,6 +1,7 @@
 import { useStore } from 'zustand'
 import type { StoreApi } from 'zustand'
-import { DeviceGlyph, GRID, labelPosition } from './DeviceGlyph'
+import { DeviceGlyph } from './DeviceGlyph'
+import { GRID, labelPosition } from './glyphGeometry'
 import { portVoltage, resolvePort, routePoints } from './model'
 import type { DraftStore } from './draft'
 import type { Role } from '../roles'
@@ -8,6 +9,9 @@ import { can } from '../roles'
 import { getOperationalPosition, isSwitch } from './operationalStore'
 import type { createOperationalStore } from './operationalStore'
 import { voltageColor } from './voltage'
+import { formatTransformerPower } from './power'
+import { lineJumps } from './lineJumps'
+import { findCrossings } from './crossings'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
   const doc = useStore(draft, state => state.committed)
@@ -15,12 +19,17 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
   const positions = useStore(operational, state => state.positions)
   const normalView = role === 'editor'
   const canEdit = role === 'dispatch' && can(role, 'toggleDevice')
+  const jumps = lineJumps(doc)
+  const crossingCheck = findCrossings(doc)
+  const unresolved = crossingCheck.crossings.some(crossing => !jumps.crossings.some(point =>
+    crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y &&
+    point.x === crossing.from.x && point.y === crossing.from.y))
   const coordinates = doc.devices.flatMap(device => {
     const x = device.position.x * GRID
     const y = device.position.y * GRID
     const label = labelPosition(device)
     return [{ x: x - 100, y: y - 40 }, {
-      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + device.name.length * 14),
+      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + Math.max(device.name.length, device.kind === 'transformer' ? formatTransformerPower(device.powerKva).length : 0) * 14),
       y: y + (device.kind === 'transformer' ? 230 : 130),
     }]
   })
@@ -38,6 +47,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
       ? <p className="editor-warning">Нормальная схема — учебный черновик. Красный — «включён», зелёный — «отключён». Цвета — экранная индикация, не оформление по ГОСТ.</p>
       : <p className="editor-warning">Оперативное состояние — учебный режим: введённые вручную данные, не телеметрия. Не использовать для реальных оперативных переключений. После перезагрузки положения сбрасываются. Серый нож — нормальное положение, оперативное не подтверждено; «?» — заданное положение отличается от нормального. Красный — «включён», зелёный — «отключён». Цвета — экранная индикация, не оформление по ГОСТ.</p>}
     {canEdit && <p className="editor-hint">Двойной щелчок задаёт положение, противоположное отображаемому. Если оперативное положение не подтверждено, исходно отображается нормальное положение.</p>}
+    {(unresolved || crossingCheck.incomplete || jumps.incomplete) && <p className="editor-warning">Не все пересечения линий оформлены однозначно; проверьте схему вручную.</p>}
     {(status === 'invalid' || status === 'unreadable') && <p className="editor-error" role="alert">Черновик недоступен или повреждён; показанная схема не является восстановленной.</p>}
     {!doc.devices.length ? <p>Схема пока не создана в этой вкладке.</p> :
       <div className="scheme-preview">
@@ -47,7 +57,9 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
             const to = resolvePort(doc, connection.to)
             if (!from || !to) return null
             const points = routePoints(from, to, connection.route).map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
-            return <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
+            return jumps.paths.has(connection.id)
+              ? <path key={connection.id} d={jumps.paths.get(connection.id)} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
+              : <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
           })}
           {doc.devices.map(device => {
             const label = labelPosition(device)
@@ -70,6 +82,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
                   operational.getState().toggle(device.id)
                 }} />}
               {device.name && <text x={label.x} y={label.y} className="scheme-preview-label">{device.name}</text>}
+              {device.kind === 'transformer' && device.powerKva != null && <text x={label.x} y={label.y + 18} className="scheme-preview-label">{formatTransformerPower(device.powerKva)}</text>}
             </g>
           })}
         </svg>

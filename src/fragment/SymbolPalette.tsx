@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { symbols } from './Symbols'
+import { symbols } from './symbolCatalog'
 import { voltageColors, voltages } from '../editor/voltage'
 import type { Voltage } from '../editor/voltage'
 import { paletteSections } from '../editor/palette'

@@ -1,4 +1,4 @@
-import { portPosition, portVoltage } from './model'
+import { portPosition, portVoltage, resolvePort } from './model'
 import type { Document, Point, PortRef } from './model'
 
 export function nearbyPorts(doc: Document, point: Point, radius: number): PortRef[] {
@@ -27,6 +27,23 @@ export function withPreviewTaps(doc: Document, point: Point, radius: number): Do
       return { ...device, taps: [...device.taps, { id, offset }] }
     }),
   }
+}
+
+export function wireTarget(doc: Document, point: Point, radius: number):
+  | { kind: 'port'; ref: PortRef }
+  | { kind: 'tap'; deviceId: string; offset: number }
+  | { kind: 'error'; message: string } {
+  const preview = withPreviewTaps(doc, point, radius)
+  const targets = nearbyPorts(preview, point, radius)
+  if (targets.length !== 1) return { kind: 'error', message: targets.length
+    ? 'Рядом несколько выводов: разнесите их и выберите нужный.'
+    : 'Выберите вывод или отпайку на шине.' }
+  const ref = targets[0]
+  if (resolvePort(doc, ref)) return { kind: 'port', ref }
+  const device = preview.devices.find(item => item.id === ref.deviceId)
+  const tap = device?.kind === 'busbar' ? device.taps.find(item => item.id === ref.portId) : null
+  return tap ? { kind: 'tap', deviceId: ref.deviceId, offset: tap.offset }
+    : { kind: 'error', message: 'Вывод не найден.' }
 }
 
 export function connectionIssue(doc: Document, from: PortRef, to: PortRef): string | null {
