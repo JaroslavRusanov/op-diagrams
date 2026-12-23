@@ -24,6 +24,8 @@ import { findCrossings } from './editor/crossings'
 import { selectDevices, selectionRect } from './editor/marquee'
 import { moveGroup } from './editor/moveGroup'
 import { lineJumps } from './editor/lineJumps'
+import { LabelLines } from './editor/LabelLines'
+import { labelLines, LABEL_LINE_HEIGHT } from './editor/labelText'
 import { attachTap, prepareConnection, type PendingTap } from './editor/prepareConnection'
 
 type Drag = { kind: 'device'; id: string; start: Point; position: Point } |
@@ -415,20 +417,21 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
                   className="editor-port" aria-label={`${labels[device.kind]}: ${portId === 'top' ? 'верхний' : 'нижний'} вывод`}
                   onPointerDown={event => { const start = gridPoint(event.clientX, event.clientY); if (start) startDrag(event, { kind: 'wire', start, from: { deviceId: device.id, portId }, tap: null }) }} />
               })}
-              {editing?.id === device.id ? <foreignObject x={labelX} y={labelY - 16} width="200" height="32">
-                <input autoFocus aria-label="Диспетчерское наименование" maxLength={200} value={editing.value}
+              {editing?.id === device.id ? <foreignObject x={device.kind === 'voltageTransformer' ? labelX - 100 : labelX} y={device.kind === 'voltageTransformer' ? labelY : labelY - 16} width="200" height="80">
+                <textarea autoFocus aria-label="Диспетчерское наименование" maxLength={200} value={editing.value}
                   onChange={event => setEditing({ ...editing, value: event.target.value })}
-                  onKeyDown={event => { if (event.key === 'Enter') { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) } else if (event.key === 'Escape') setEditing(null) }}
+                  onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) } else if (event.key === 'Escape') setEditing(null) }}
                   onBlur={() => { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) }} />
-              </foreignObject> : <text x={labelX} y={labelY} className="editor-label" onDoubleClick={event => {
+              </foreignObject> : <text x={labelX} y={labelY} textAnchor={device.kind === 'voltageTransformer' ? 'middle' : undefined}
+                dominantBaseline={device.kind === 'voltageTransformer' ? 'hanging' : undefined} className="editor-label" onDoubleClick={event => {
                 event.stopPropagation()
                 if (mode === 'select' && !placement && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
                   setEditing({ id: device.id, value: device.name })
                 }
               }}>
-                {device.name || 'Двойной щелчок: наименование'}
+                <LabelLines value={device.name || 'Двойной щелчок: наименование'} x={labelX} />
               </text>}
-              {device.kind === 'transformer' && device.powerKva != null && <text x={labelX} y={labelY + 18} className="editor-label" pointerEvents="none">{formatTransformerPower(device.powerKva)}</text>}
+              {device.kind === 'transformer' && device.powerKva != null && <text x={labelX} y={labelY + 18 + (labelLines(device.name).length - 1) * LABEL_LINE_HEIGHT} className="editor-label" pointerEvents="none">{formatTransformerPower(device.powerKva)}</text>}
             </g>
           })}
           </g>

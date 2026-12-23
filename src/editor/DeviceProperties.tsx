@@ -54,7 +54,7 @@ export function DeviceProperties({ selected, camera, size, setDoc, patchDevice, 
       }
     }}>
       <span className="badge">{deviceLabels[selected.kind]}</span>
-      <label>Диспетчерское наименование <input name="name" maxLength={200} defaultValue={selected.name} /></label>
+      <label>Диспетчерское наименование <textarea name="name" rows={2} maxLength={200} defaultValue={selected.name} /></label>
       {selected.kind === 'transformer' && <label>Номинальная мощность, кВА <input name="powerKva" type="number" min="0" step="any" defaultValue={selected.powerKva ?? ''} /></label>}
       {selected.kind === 'transformer' && <>
         <label>Верхняя обмотка, кВ <select name="voltageKv" defaultValue={selected.voltageKv}>

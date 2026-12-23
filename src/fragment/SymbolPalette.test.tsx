@@ -6,7 +6,7 @@ import { isPaletteSelection, paletteEntries } from '../editor/palette'
 describe('voltage palette', () => {
   it('offers the requested equipment for each class', () => {
     expect(paletteEntries.map(item => item.kind)).toEqual(expect.arrayContaining(
-      ['busbar', 'breaker', 'disconnector', 'separator', 'earthingSwitch', 'transformer', 'automaticBreaker']))
+      ['busbar', 'breaker', 'carriage', 'disconnector', 'separator', 'earthingSwitch', 'transformer', 'automaticBreaker']))
   })
 
   it('validates dragged equipment and renders four accessible selectors', () => {
@@ -18,5 +18,8 @@ describe('voltage palette', () => {
     const html = renderToStaticMarkup(<SymbolPalette onAdd={() => {}} />)
     for (const label of ['110 кВ', '10 кВ', '6 кВ', '0,4 кВ']) expect(html).toContain(label)
     expect(html).toContain('--symbol-primary:#0099FF')
+    expect(html).toContain('Тележка в рабочем положении, выключатель включён')
+    expect(html).not.toContain('Тележка в ремонтном положении')
+    expect(html).not.toContain('Тележка в контрольном положении')
   })
 })

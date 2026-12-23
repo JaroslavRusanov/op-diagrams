@@ -12,6 +12,8 @@ import { voltageColor } from './voltage'
 import { formatTransformerPower } from './power'
 import { lineJumps } from './lineJumps'
 import { findCrossings } from './crossings'
+import { LabelLines } from './LabelLines'
+import { labelLines, LABEL_LINE_HEIGHT } from './labelText'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
   const doc = useStore(draft, state => state.committed)
@@ -28,9 +30,11 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
     const x = device.position.x * GRID
     const y = device.position.y * GRID
     const label = labelPosition(device)
-    return [{ x: x - 100, y: y - 40 }, {
-      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + Math.max(device.name.length, device.kind === 'transformer' ? formatTransformerPower(device.powerKva).length : 0) * 14),
-      y: y + (device.kind === 'transformer' ? 230 : 130),
+    const lines = labelLines(device.name)
+    const labelWidth = Math.max(...lines.map(line => line.length), device.kind === 'transformer' ? formatTransformerPower(device.powerKva).length : 0) * 14
+    return [{ x: device.kind === 'voltageTransformer' ? Math.min(x - 100, label.x - labelWidth / 2) : x - 100, y: y - 40 }, {
+      x: Math.max(x + (device.kind === 'busbar' ? device.length * GRID : 160), label.x + labelWidth),
+      y: Math.max(y + (device.kind === 'transformer' ? 230 : 130), label.y + lines.length * LABEL_LINE_HEIGHT + (device.kind === 'transformer' && device.powerKva != null ? 18 : 0)),
     }]
   })
   for (const connection of doc.connections) {
@@ -81,8 +85,9 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
                   event.preventDefault()
                   operational.getState().toggle(device.id)
                 }} />}
-              {device.name && <text x={label.x} y={label.y} className="scheme-preview-label">{device.name}</text>}
-              {device.kind === 'transformer' && device.powerKva != null && <text x={label.x} y={label.y + 18} className="scheme-preview-label">{formatTransformerPower(device.powerKva)}</text>}
+              {device.name && <text x={label.x} y={label.y} textAnchor={device.kind === 'voltageTransformer' ? 'middle' : undefined}
+                dominantBaseline={device.kind === 'voltageTransformer' ? 'hanging' : undefined} className="scheme-preview-label"><LabelLines value={device.name} x={label.x} /></text>}
+              {device.kind === 'transformer' && device.powerKva != null && <text x={label.x} y={label.y + 18 + (labelLines(device.name).length - 1) * LABEL_LINE_HEIGHT} className="scheme-preview-label">{formatTransformerPower(device.powerKva)}</text>}
             </g>
           })}
         </svg>

@@ -17,7 +17,7 @@ export function paletteDevice({ kind, voltageKv }: PaletteSelection, position: P
   if (kind === 'lineTermination') return { ...base, kind, lineType: 'cable' }
   if (kind.startsWith('carriage')) return { ...base, kind: 'carriage', normalPosition: kind === 'carriage' ? 'closed' : 'open', carriagePosition: kind === 'carriage-repair' ? 'repair' : kind === 'carriage-test' ? 'test' : 'work' }
   const deviceKind = kind === 'disconnector' || kind === 'automaticBreaker' || kind === 'earthingSwitch' || kind === 'separator' || kind === 'fuse' ? kind : 'breaker'
-  return { ...base, kind: deviceKind, normalPosition: 'closed' }
+  return { ...base, kind: deviceKind, normalPosition: deviceKind === 'earthingSwitch' ? 'open' : 'closed' }
 }
 
 export function addPaletteDevice(previous: Document, device: Device): Document {
@@ -35,11 +35,9 @@ export const paletteEntries: { kind: PaletteKind; index: number }[] = [
   { kind: 'busbar', index: 0 },
   { kind: 'breaker', index: 24 },
   { kind: 'carriage', index: 26 },
-  { kind: 'carriage-repair', index: 28 },
-  { kind: 'carriage-test', index: 29 },
   { kind: 'disconnector', index: 30 },
   { kind: 'separator', index: 35 },
-  { kind: 'earthingSwitch', index: 32 },
+  { kind: 'earthingSwitch', index: 33 },
   { kind: 'transformer', index: 5 },
   { kind: 'automaticBreaker', index: 37 },
   { kind: 'fuse', index: 46 },

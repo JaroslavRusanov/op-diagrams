@@ -8,8 +8,21 @@ describe('palette devices', () => {
     const make = (kind: PaletteSelection['kind']) => paletteDevice({ kind, voltageKv: 10 }, { x: 1, y: 2 }, 'id')
     expect(make('busbar')).toMatchObject({ length: 20, taps: [] })
     expect(make('transformer')).toMatchObject({ powerKva: null, secondaryVoltageKv: 0.4 })
+    expect(make('earthingSwitch')).toMatchObject({ normalPosition: 'open' })
+    expect(make('disconnector')).toMatchObject({ normalPosition: 'closed' })
     expect(make('carriage-repair')).toMatchObject({ normalPosition: 'open', carriagePosition: 'repair' })
     expect(make('carriage')).toMatchObject({ normalPosition: 'closed', carriagePosition: 'work' })
+  })
+
+  it('offers only the closed carriage in work position and keeps existing documents readable', () => {
+    expect(paletteEntries.filter(entry => entry.kind.startsWith('carriage'))).toEqual([{ kind: 'carriage', index: 26 }])
+    expect(isPaletteSelection({ kind: 'carriage', voltageKv: 10 })).toBe(true)
+    for (const kind of ['carriage', 'carriage-repair', 'carriage-test'] as const) {
+      if (kind !== 'carriage') expect(isPaletteSelection({ kind, voltageKv: 10 })).toBe(false)
+      const doc = addPaletteDevice(emptyDocument(), deviceFor(kind, 10))
+      expect(parseDocument(doc).devices[0]).toMatchObject({ kind: 'carriage' })
+    }
+    expect(paletteEntries.find(entry => entry.kind === 'earthingSwitch')?.index).toBe(33)
   })
 
   it('selects the schema version without downgrading an existing document', () => {
