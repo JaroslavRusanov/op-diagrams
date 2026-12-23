@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fitCamera, initialCamera, zoomCamera, type Camera, type Size } from './camera'
 import { GRID } from './glyphGeometry'
 import type { Point } from './model'
 
-export function useEditorCamera(active: boolean, wheelBlocked: boolean, panRef: RefObject<unknown>, marqueeRef: RefObject<unknown>, empty: boolean, setError: (message: string) => void) {
+export function useEditorCamera(active: boolean, wheelBlocked: () => boolean, empty: boolean, setError: (message: string) => void) {
   const [camera, setCamera] = useState<Camera>(initialCamera)
   const [size, setSize] = useState<Size>({ width: 1100, height: 700 })
   const svgRef = useRef<SVGSVGElement>(null)
@@ -40,7 +40,7 @@ export function useEditorCamera(active: boolean, wheelBlocked: boolean, panRef: 
     const svg = svgRef.current
     if (!svg || !active) return
     const wheel = (event: WheelEvent) => {
-      if ((!event.ctrlKey && !event.metaKey) || wheelBlocked || panRef.current || marqueeRef.current) return
+      if ((!event.ctrlKey && !event.metaKey) || wheelBlocked()) return
       const point = screenPoint(event.clientX, event.clientY)
       if (!point) return
       event.preventDefault()
@@ -48,7 +48,7 @@ export function useEditorCamera(active: boolean, wheelBlocked: boolean, panRef: 
     }
     svg.addEventListener('wheel', wheel, { passive: false })
     return () => svg.removeEventListener('wheel', wheel)
-  }, [active, wheelBlocked, panRef, marqueeRef])
+  }, [active, wheelBlocked])
 
   const zoomCenter = (next: number) => setCamera(current => zoomCamera(current,
     { x: current.x + size.width / (2 * current.zoom), y: current.y + size.height / (2 * current.zoom) }, next))

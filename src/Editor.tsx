@@ -1,38 +1,30 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
-import { devicePortIds, isSwitch, moveSegment, portPosition, removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
 import type { DraftStore } from './editor/draft'
 import { DeviceGlyph } from './editor/DeviceGlyph'
-import { GRID, labelPosition } from './editor/glyphGeometry'
+import { GRID } from './editor/glyphGeometry'
 import { can } from './roles'
 import { useAppStore } from './store'
-import { panCamera, type Camera } from './editor/camera'
 import { useEditorCamera } from './editor/useEditorCamera'
 import { useEditorFiles } from './editor/useEditorFiles'
 import { hitSegments } from './editor/hitTest'
-import { connectionIssue, nearbyPorts, wireTarget, withPreviewTaps } from './editor/connectionTarget'
+import { connectionIssue, nearbyPorts, withPreviewTaps } from './editor/connectionTarget'
 import { DeviceProperties } from './editor/DeviceProperties'
 import { EditorMessages } from './editor/EditorMessages'
 import { EditorToolbar } from './editor/EditorToolbar'
 import { ConnectionLayer } from './editor/ConnectionLayer'
-import { deviceLabels as labels } from './editor/deviceLabels'
-import { formatTransformerPower } from './editor/power'
+import { DeviceLayer } from './editor/DeviceLayer'
+import { EditorCanvas } from './editor/EditorCanvas'
 import { findCrossings } from './editor/crossings'
-import { selectDevices, selectionRect } from './editor/marquee'
-import { moveGroup } from './editor/moveGroup'
+import { selectionRect } from './editor/marquee'
 import { lineJumps } from './editor/lineJumps'
-import { LabelLines } from './editor/LabelLines'
-import { labelLines, LABEL_LINE_HEIGHT } from './editor/labelText'
 import { attachTap, prepareConnection, type PendingTap } from './editor/prepareConnection'
-
-type Drag = { kind: 'device'; id: string; start: Point; position: Point } |
-  { kind: 'group'; start: Point; ids: string[]; original: Document; revision: number } |
-  { kind: 'wire'; start: Point; from: PortRef; tap: PendingTap } |
-  { kind: 'segment'; id: string; start: Point; points: Point[]; index: number } |
-  { kind: 'resizeBus'; id: string; start: Point; length: number }
+import { useGestureState } from './editor/useGestureState'
+import { useEditorGestures } from './editor/useEditorGestures'
 
 function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
@@ -45,22 +37,15 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const [mode, setMode] = useState<'select' | 'connect'>('select')
   const [pending, setPending] = useState<PortRef | null>(null)
   const [pendingTap, setPendingTap] = useState<PendingTap>(null)
-  const [hover, setHover] = useState<Point | null>(null)
-  const [hoverExact, setHoverExact] = useState<Point | null>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const [marquee, setMarquee] = useState<{ start: Point; end: Point } | null>(null)
+  const gesture = useGestureState()
+  const { hover, setHover, hoverExact, setHoverExact, drag, marquee,
+    spaceRef, panRef, lastPanRef, captureRef } = gesture
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
   const [error, setError] = useState('')
-  const spaceRef = useRef(false)
-  const marqueeRef = useRef<{ start: Point; end: Point; clientX: number; clientY: number; moved: boolean } | null>(null)
-  const panRef = useRef<{ x: number; y: number; camera: Camera } | null>(null)
-  const lastPanRef = useRef(-Infinity)
-  const captureRef = useRef<number | null>(null)
-  const movedRef = useRef(false)
   const activeRef = useRef(active)
   const { readFile, save } = useEditorFiles(status, dirty, setError)
   const { camera, setCamera, size, svgRef, contentRef, screenPoint, gridPoint, zoomCenter, fit } =
-    useEditorCamera(active, !!editing || !!drag, panRef, marqueeRef, !doc.devices.length && !doc.connections.length, setError)
+    useEditorCamera(active, () => !!editing || captureRef.current !== null, !doc.devices.length && !doc.connections.length, setError)
   const selected = doc.devices.find(item => item.id === selectedId)
   const propertiesDevice = propertiesId === selectedId ? selected : undefined
   const crossingCheck = useMemo(() => findCrossings(doc), [doc])
@@ -70,24 +55,6 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     point.x === crossing.from.x && point.y === crossing.from.y))
 
   useLayoutEffect(() => { activeRef.current = active }, [active])
-
-  useEffect(() => {
-    if (!active) return
-    return () => {
-      draft.getState().cancelPreview()
-      marqueeRef.current = null
-      spaceRef.current = false
-      panRef.current = null
-      if (!activeRef.current) {
-        setDrag(null)
-        setMarquee(null)
-        setPending(null)
-        setPendingTap(null)
-        setPlacement(null)
-        setPropertiesId(null)
-      }
-    }
-  }, [active, draft])
 
   const add = ({ kind, voltageKv }: PaletteSelection, position: Point) => {
     const device = paletteDevice({ kind, voltageKv }, position, createId())
@@ -100,72 +67,6 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const patchDevice = (id: string, update: (device: Device) => Device, preview = false) =>
     draft.getState().update(previous => ({ ...previous, devices: previous.devices.map(device => device.id === id ? update(device) : device) }), preview)
 
-  const startDrag = (event: PointerEvent<SVGElement>, next: Drag) => {
-    if ((mode !== 'select' && next.kind === 'segment') || event.button !== 0 || editing) return
-    event.stopPropagation()
-    movedRef.current = false
-    if (next.kind === 'wire') {
-      const exact = screenPoint(event.clientX, event.clientY)
-      if (!exact) return
-      const sourceDoc = next.tap ? attachTap(doc, next.tap) : doc
-      const source = wireTarget(sourceDoc, { x: exact.x / GRID, y: exact.y / GRID }, Math.min(1, 7 / (camera.zoom * GRID)))
-      if (source.kind !== 'port' || source.ref.deviceId !== next.from.deviceId || source.ref.portId !== next.from.portId) {
-        setError(source.kind === 'error' ? source.message : 'Выберите исходный вывод.')
-        return
-      }
-      svgRef.current?.focus({ preventScroll: true })
-      setHover(next.start)
-    }
-    captureRef.current = event.pointerId
-    svgRef.current?.setPointerCapture(event.pointerId)
-    setDrag(next)
-  }
-  const movePointer = (event: PointerEvent<SVGSVGElement>) => {
-    if (panRef.current) {
-      if (event.clientX !== panRef.current.x || event.clientY !== panRef.current.y) lastPanRef.current = performance.now()
-      setCamera(panCamera(panRef.current.camera, { x: event.clientX - panRef.current.x, y: event.clientY - panRef.current.y }))
-      return
-    }
-    if (marqueeRef.current) {
-      const point = screenPoint(event.clientX, event.clientY)
-      if (!point) return
-      const current = marqueeRef.current
-      current.end = { x: point.x / GRID, y: point.y / GRID }
-      if (Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) >= 4) {
-        current.moved = true
-        lastPanRef.current = performance.now()
-      }
-      setMarquee({ start: current.start, end: current.end })
-      return
-    }
-    const point = gridPoint(event.clientX, event.clientY)
-    if (!point) return
-    const exact = screenPoint(event.clientX, event.clientY)
-    setHoverExact(exact ? { x: exact.x / GRID, y: exact.y / GRID } : null)
-    setHover(point)
-    if (!drag) return
-    if (point.x !== drag.start.x || point.y !== drag.start.y) movedRef.current = true
-    if (drag.kind === 'group') {
-      if (drag.revision !== draft.getState().revision) return
-      draft.getState().update(moveGroup(drag.original, drag.ids, { x: point.x - drag.start.x, y: point.y - drag.start.y }), true)
-    } else if (drag.kind === 'wire') {
-      return
-    } else if (drag.kind === 'device') {
-      const position = { x: drag.position.x + point.x - drag.start.x, y: drag.position.y + point.y - drag.start.y }
-      patchDevice(drag.id, device => ({ ...device, position }), true)
-    } else if (drag.kind === 'resizeBus') {
-      patchDevice(drag.id, device => device.kind === 'busbar' ? {
-        ...device,
-        length: Math.max(4, ...device.taps.map(tap => tap.offset), Math.min(200, drag.length + point.x - drag.start.x)),
-      } : device, true)
-    } else {
-      const a = drag.points[drag.index], b = drag.points[drag.index + 1]
-      const coordinate = a.x === b.x ? a.x + point.x - drag.start.x : a.y + point.y - drag.start.y
-      const via = moveSegment(drag.points, drag.index, coordinate)
-      draft.getState().update(previous => ({ ...previous, connections: previous.connections.map(connection =>
-        connection.id === drag.id ? { ...connection, route: { mode: 'manual', via } } : connection) }), true)
-    }
-  }
   const segmentPointerDown = (event: PointerEvent<SVGLineElement>) => {
     if (mode !== 'select') return
     event.stopPropagation()
@@ -193,11 +94,63 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     setPendingTap(null)
     setError('')
   }
+  const { startDrag, movePointer, pointerDownCapture, pointerUp, cancelPointer, cancelGesture, keyDown } = useEditorGestures({
+    gesture, doc, draft, camera, setCamera, svgRef, mode, setMode, editing: !!editing,
+    placement, setPlacement, setPending, setPendingTap, setPropertiesId, setSelectedIds, setError,
+    screenPoint, gridPoint, add, patchDevice, connect,
+  })
+  const cancelGestureRef = useRef(cancelGesture)
+  useLayoutEffect(() => { cancelGestureRef.current = cancelGesture })
+  useEffect(() => {
+    if (!active) return
+    return () => {
+      cancelGestureRef.current()
+      spaceRef.current = false
+      if (!activeRef.current) {
+        setPending(null); setPendingTap(null); setPlacement(null); setPropertiesId(null)
+      }
+    }
+  }, [active, spaceRef])
   const busPort = (point: Point, device: Extract<Device, { kind: 'busbar' }>) => {
     const offset = Math.max(0, Math.min(device.length, point.x - device.position.x))
     const existing = device.taps.find(item => item.offset === offset)
     const tap = existing ?? { id: createId(), offset }
     return { from: { deviceId: device.id, portId: tap.id }, tap: existing ? null : { deviceId: device.id, ...tap } }
+  }
+  const devicePointerDown = (event: PointerEvent<SVGGElement>, device: Device) => {
+    if (event.button !== 0) return
+    const start = gridPoint(event.clientX, event.clientY)
+    if (mode === 'connect') {
+      if (device.kind === 'busbar' && start) startDrag(event, { kind: 'wire', start, ...busPort(start, device) })
+      return
+    }
+    setSelectedConnectionId(null)
+    if (selectedIds.includes(device.id)) {
+      if (start) startDrag(event, { kind: 'group', start, ids: selectedIds, original: draft.getState().committed, revision: draft.getState().revision })
+    } else {
+      setSelectedIds([])
+      setSelectedId(device.id)
+      if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position })
+    }
+  }
+  const resizePointerDown = (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>) => {
+    const start = gridPoint(event.clientX, event.clientY)
+    if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, length: device.length })
+  }
+  const portPointerDown = (event: PointerEvent<SVGCircleElement>, deviceId: string, portId: string) => {
+    const start = gridPoint(event.clientX, event.clientY)
+    if (start) startDrag(event, { kind: 'wire', start, from: { deviceId, portId }, tap: null })
+  }
+  const labelDoubleClick = (event: MouseEvent<SVGTextElement>, device: Device) => {
+    event.stopPropagation()
+    if (mode === 'select' && !placement && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
+      setEditing({ id: device.id, value: device.name })
+    }
+  }
+  const commitLabel = () => {
+    if (!editing) return
+    patchDevice(editing.id, item => ({ ...item, name: editing.value }))
+    setEditing(null)
   }
   const drop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault()
@@ -216,10 +169,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
-      const pointerId = captureRef.current
-      captureRef.current = null; panRef.current = null; marqueeRef.current = null
-      if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
-      draft.getState().cancelPreview(); setDrag(null); setMarquee(null)
+      cancelGesture()
       draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
@@ -237,12 +187,8 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const reset = () => {
     if (!window.confirm('Сбросить черновик и историю правок? Это действие нельзя отменить.')) return
     if (!draft.getState().reset()) return
-    const pointerId = captureRef.current
-    captureRef.current = null
-    panRef.current = null
-    if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
-    marqueeRef.current = null; setMarquee(null)
-    setDrag(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
+    cancelGesture()
+    setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
     setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setMode('select'); setError('')
   }
   const previewFrom = drag?.kind === 'wire' ? drag.from : pending
@@ -274,86 +220,15 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
         onUndo={() => history('undo')} onRedo={() => history('redo')} onSave={() => save(doc)}
         onImport={file => { void importFile(file) }} onReset={reset} onZoom={zoomCenter} onFit={fit} />
       <div className="canvas-container">
-        <svg ref={svgRef} className="editor-canvas" viewBox={`${camera.x} ${camera.y} ${size.width / camera.zoom} ${size.height / camera.zoom}`} tabIndex={0} aria-label="Поле редактора схемы"
+        <EditorCanvas svgRef={svgRef} camera={camera} size={size}
           onDragOver={event => { if (event.dataTransfer.types.includes(PALETTE_MIME)) event.preventDefault() }} onDrop={drop}
-          onPointerDownCapture={event => {
-            if (drag || editing || marqueeRef.current || panRef.current) return
-            if (event.button === 1 || (event.button === 0 && spaceRef.current)) {
-              event.preventDefault(); event.stopPropagation()
-              panRef.current = { x: event.clientX, y: event.clientY, camera }
-              captureRef.current = event.pointerId
-              svgRef.current?.setPointerCapture(event.pointerId)
-            } else if (event.button !== 0) return
-            else if (placement) {
-              const point = gridPoint(event.clientX, event.clientY)
-              event.stopPropagation()
-              if (point) { add(placement, point); setPlacement(null); setHover(null) }
-            } else if (mode === 'select' && event.target === event.currentTarget) {
-              const point = screenPoint(event.clientX, event.clientY)
-              if (!point) return
-              const start = { x: point.x / GRID, y: point.y / GRID }
-              marqueeRef.current = { start, end: start, clientX: event.clientX, clientY: event.clientY, moved: false }
-              setMarquee({ start, end: start })
-              captureRef.current = event.pointerId
-              svgRef.current?.setPointerCapture(event.pointerId)
-            }
-          }}
-          onPointerMove={movePointer} onPointerUp={event => {
-            captureRef.current = null
-            if (panRef.current) { panRef.current = null; return }
-            if (marqueeRef.current) {
-              const current = marqueeRef.current
-              marqueeRef.current = null; setMarquee(null)
-              if (current.moved) setSelectedIds(selectDevices(doc.devices, current.start, current.end))
-              return
-            }
-            if (drag?.kind === 'wire') {
-              const exact = screenPoint(event.clientX, event.clientY)
-              if (exact) {
-                const pointer = { x: exact.x / GRID, y: exact.y / GRID }
-                if (!movedRef.current) connect(drag.from, drag.tap, pointer)
-                else {
-                  const sourceDoc = drag.tap ? attachTap(doc, drag.tap) : doc
-                  const target = wireTarget(sourceDoc, pointer, Math.min(1, 7 / (camera.zoom * GRID)))
-                  if (target.kind === 'error') setError(target.message)
-                  else {
-                    const tap = target.kind === 'tap' ? { deviceId: target.deviceId, id: createId(), offset: target.offset } : null
-                    const endpoint = target.kind === 'port' ? target.ref : { deviceId: target.deviceId, portId: tap!.id }
-                    connect(endpoint, tap, pointer, drag.from, drag.tap)
-                  }
-                }
-              }
-              setDrag(null)
-              return
-            }
-            if (drag && movedRef.current) draft.getState().commitPreview()
-            else draft.getState().cancelPreview()
-            setDrag(null)
-          }} onPointerCancel={() => { captureRef.current = null; panRef.current = null; marqueeRef.current = null; setMarquee(null); draft.getState().cancelPreview(); setDrag(null) }}
+          onPointerDownCapture={pointerDownCapture}
+          onPointerMove={movePointer} onPointerUp={pointerUp} onPointerCancel={cancelPointer}
           onPointerLeave={() => { setHover(null); setHoverExact(null) }}
-          onLostPointerCapture={() => { captureRef.current = null; panRef.current = null; marqueeRef.current = null; setMarquee(null); draft.getState().cancelPreview(); setDrag(null) }}
+          onLostPointerCapture={cancelPointer}
           onBlur={() => { spaceRef.current = false }}
           onKeyUp={event => { if (event.code === 'Space') spaceRef.current = false }}
-          onKeyDown={event => {
-            if (event.target !== event.currentTarget || editing) return
-            if (event.code === 'Space') { event.preventDefault(); spaceRef.current = true }
-            if (placement && hover && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
-              event.preventDefault()
-              const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
-              const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-              setHover({ x: hover.x + dx, y: hover.y + dy })
-            }
-            if (placement && hover && event.key === 'Enter') {
-              event.preventDefault(); add(placement, hover); setPlacement(null); setHover(null)
-            }
-            if (event.key === 'Escape') {
-              const pointerId = captureRef.current
-              panRef.current = null; captureRef.current = null
-              marqueeRef.current = null; setMarquee(null)
-              if (pointerId !== null && svgRef.current?.hasPointerCapture(pointerId)) svgRef.current.releasePointerCapture(pointerId)
-              draft.getState().cancelPreview(); setDrag(null); setPending(null); setPendingTap(null); setPlacement(null); setMode('select'); setPropertiesId(null)
-            }
-          }}
+          onKeyDown={keyDown}
           onDoubleClick={event => {
             if (placement || spaceRef.current || panRef.current ||
                 performance.now() - lastPanRef.current < 600 || !active || !can(useAppStore.getState().role, 'editElement')) return
@@ -365,8 +240,6 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             setSelectedId(id); setSelectedIds([]); setSelectedConnectionId(null); setPropertiesId(id)
           }}
           onPointerDown={event => { if (event.button === 0 && event.target === event.currentTarget && mode === 'select') { setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null) } }}>
-          <defs><pattern id="editor-grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#e8edf3" strokeWidth="0.5" /></pattern></defs>
-          <rect x={camera.x} y={camera.y} width={size.width / camera.zoom} height={size.height / camera.zoom} fill="url(#editor-grid)" pointerEvents="none" />
           <g ref={contentRef}>
           <ConnectionLayer doc={doc} paths={jumps.paths} selectedId={selectedConnectionId}
             zoom={camera.zoom} onSegmentPointerDown={segmentPointerDown} />
@@ -375,65 +248,12 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             : <line key={index} x1={crossing.from.x * GRID} y1={crossing.from.y * GRID} x2={crossing.to.x * GRID} y2={crossing.to.y * GRID} stroke="#f59e0b" strokeWidth={6 / camera.zoom} opacity="0.7" pointerEvents="none" />)}
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
           {targetPoint && <circle cx={targetPoint.x * GRID} cy={targetPoint.y * GRID} r={10 / camera.zoom} fill="none" stroke="#2563eb" strokeWidth={2 / camera.zoom} pointerEvents="none" />}
-          {doc.devices.map(device => {
-            const x = device.position.x * GRID, y = device.position.y * GRID
-            const { x: labelX, y: labelY } = labelPosition(device)
-            const size = device.kind === 'transformer' ? 2 : 1
-            return <g key={device.id}>
-              <g className="editor-device" data-device-id={device.id} onPointerDown={event => {
-                if (event.button !== 0) return
-                const start = gridPoint(event.clientX, event.clientY)
-                if (mode === 'connect') {
-                  if (device.kind === 'busbar' && start) startDrag(event, { kind: 'wire', start, ...busPort(start, device) })
-                  return
-                }
-                setSelectedConnectionId(null)
-                if (selectedIds.includes(device.id)) {
-                  if (start) startDrag(event, { kind: 'group', start, ids: selectedIds, original: draft.getState().committed, revision: draft.getState().revision })
-                } else {
-                  setSelectedIds([])
-                  setSelectedId(device.id)
-                  if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position })
-                }
-              }}>
-                <DeviceGlyph device={device} />
-                {device.kind === 'busbar' ? <>
-                  <rect x={x} y={y - 12} width={device.length * GRID} height="24" fill="transparent" />
-                </> : <>
-                  <rect x={x - 25 * size} y={y} width={50 * size} height={100 * size} fill="transparent"
-                    role={isSwitch(device) ? 'button' : undefined}
-                    aria-label={isSwitch(device) ? `${labels[device.kind]}: нормальное положение ${device.normalPosition === 'closed' ? 'включён' : 'отключён'}` : undefined} />
-                </>}
-                {(selectedId === device.id || selectedIds.includes(device.id)) && <rect x={device.kind === 'busbar' ? x - 3 : x - 28 * size} y={device.kind === 'busbar' ? y - 9 : y - 3}
-                  width={device.kind === 'busbar' ? device.length * GRID + 6 : 56 * size} height={device.kind === 'busbar' ? 18 : 100 * size + 6}
-                  fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}
-              </g>
-              {device.kind === 'busbar' && selectedId === device.id && <rect x={x + device.length * GRID - 5} y={y - 10} width="10" height="20"
-                fill="#fff" stroke="#2563eb" style={{ cursor: 'ew-resize' }} aria-label="Изменить длину шины"
-                onPointerDown={event => { const start = gridPoint(event.clientX, event.clientY); if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, length: device.length }) }} />}
-              {device.kind !== 'busbar' && mode === 'connect' && devicePortIds(device).map(portId => {
-                const point = portPosition(device, portId)!
-                return <circle key={portId} cx={point.x * GRID} cy={point.y * GRID} r={7 / camera.zoom} fill="#fff" stroke="#2563eb" strokeWidth={2 / camera.zoom}
-                  className="editor-port" aria-label={`${labels[device.kind]}: ${portId === 'top' ? 'верхний' : 'нижний'} вывод`}
-                  onPointerDown={event => { const start = gridPoint(event.clientX, event.clientY); if (start) startDrag(event, { kind: 'wire', start, from: { deviceId: device.id, portId }, tap: null }) }} />
-              })}
-              {editing?.id === device.id ? <foreignObject x={device.kind === 'voltageTransformer' ? labelX - 100 : labelX} y={device.kind === 'voltageTransformer' ? labelY : labelY - 16} width="200" height="80">
-                <textarea autoFocus aria-label="Диспетчерское наименование" maxLength={200} value={editing.value}
-                  onChange={event => setEditing({ ...editing, value: event.target.value })}
-                  onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) } else if (event.key === 'Escape') setEditing(null) }}
-                  onBlur={() => { patchDevice(device.id, item => ({ ...item, name: editing.value })); setEditing(null) }} />
-              </foreignObject> : <text x={labelX} y={labelY} textAnchor={device.kind === 'voltageTransformer' ? 'middle' : undefined}
-                dominantBaseline={device.kind === 'voltageTransformer' ? 'hanging' : undefined} className="editor-label" onDoubleClick={event => {
-                event.stopPropagation()
-                if (mode === 'select' && !placement && !spaceRef.current && !panRef.current && performance.now() - lastPanRef.current >= 600) {
-                  setEditing({ id: device.id, value: device.name })
-                }
-              }}>
-                <LabelLines value={device.name || 'Двойной щелчок: наименование'} x={labelX} />
-              </text>}
-              {device.kind === 'transformer' && device.powerKva != null && <text x={labelX} y={labelY + 18 + (labelLines(device.name).length - 1) * LABEL_LINE_HEIGHT} className="editor-label" pointerEvents="none">{formatTransformerPower(device.powerKva)}</text>}
-            </g>
-          })}
+          <DeviceLayer devices={doc.devices} selectedId={selectedId} selectedIds={selectedIds}
+            mode={mode} zoom={camera.zoom} editing={editing}
+            onDevicePointerDown={devicePointerDown} onResizePointerDown={resizePointerDown}
+            onPortPointerDown={portPointerDown} onLabelDoubleClick={labelDoubleClick}
+            onEditingChange={value => { if (editing) setEditing({ ...editing, value }) }}
+            onEditingCommit={commitLabel} onEditingCancel={() => setEditing(null)} />
           </g>
           {marquee && (() => {
             const rect = selectionRect(marquee.start, marquee.end)
@@ -444,7 +264,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           {placement && hover && <g opacity="0.5" pointerEvents="none" aria-label="Предпросмотр размещения">
             <DeviceGlyph device={paletteDevice(placement, hover, 'placement-preview')} />
           </g>}
-        </svg>
+        </EditorCanvas>
         {active && propertiesDevice && <DeviceProperties selected={propertiesDevice} camera={camera} size={size}
           setDoc={setDoc} patchDevice={patchDevice} setError={setError}
           onClose={() => setPropertiesId(null)}
