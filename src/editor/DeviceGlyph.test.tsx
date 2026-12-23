@@ -47,5 +47,9 @@ describe('device position indicator', () => {
     const transformer = render({ id: 'tr', name: '', position: { x: 0, y: 0 }, kind: 'transformer', voltageKv: 6 })
     expect(transformer).toContain('--symbol-primary:#006600')
     expect(transformer).toContain('stroke="#7F7F7F"')
+    const changed = render({ id: 'tr', name: '', position: { x: 0, y: 0 }, kind: 'transformer',
+      voltageKv: 110, secondaryVoltageKv: 10 })
+    expect(changed).toContain('--symbol-secondary:#6600CC')
+    expect(changed).toContain('stroke="#6600CC"')
   })
 })

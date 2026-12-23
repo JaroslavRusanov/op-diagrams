@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { applyDeviceProperties } from './properties'
-import type { Device } from './model'
+import { applyDeviceProperties, updateDeviceProperties } from './properties'
+import { emptyDocument, parseDocument, type Device, type Document } from './model'
 
 const base = { id: 'one', name: '', position: { x: 0, y: 0 }, voltageKv: 10 as const }
 
@@ -26,5 +26,20 @@ describe('device properties', () => {
     for (const powerKva of ['0', '-1', 'Infinity', 'abc']) {
       expect(() => applyDeviceProperties(transformer, { name: '', powerKva })).toThrow()
     }
+  })
+
+  it('rejects incompatible connected windings and round-trips valid edits', () => {
+    const tr: Device = { ...base, kind: 'transformer', powerKva: null }
+    const doc: Document = { ...emptyDocument(), schemaVersion: '1.4', devices: [
+      tr, { ...base, id: 'low', kind: 'breaker', voltageKv: 0.4, normalPosition: 'open' },
+    ], connections: [{ id: 'wire', from: { deviceId: 'one', portId: 'bottom' },
+      to: { deviceId: 'low', portId: 'top' }, route: { mode: 'auto' } }] }
+    const changed = applyDeviceProperties(tr, { name: '', powerKva: '', voltageKv: '110', secondaryVoltageKv: '10' })
+    expect(() => updateDeviceProperties(doc, changed)).toThrow('отключите несовместимые линии')
+    const withoutConnection = { ...doc, connections: [] }
+    const updated = updateDeviceProperties(withoutConnection, changed)
+    expect(updated.schemaVersion).toBe('1.5')
+    expect(parseDocument(JSON.parse(JSON.stringify(updated)))).toEqual(updated)
+    expect(() => applyDeviceProperties(tr, { name: '', secondaryVoltageKv: '35' })).toThrow()
   })
 })

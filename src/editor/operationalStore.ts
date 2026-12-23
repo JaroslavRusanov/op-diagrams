@@ -3,12 +3,10 @@ import type { StoreApi } from 'zustand'
 import { can } from '../roles'
 import type { Role } from '../roles'
 import type { DraftStore } from './draft'
-import type { Device } from './model'
+import { isSwitch } from './model'
+export { isSwitch } from './model'
 
 export type OperationalPosition = 'open' | 'closed' | 'unknown'
-export function isSwitch(device: Device): boolean {
-  return device.kind !== 'busbar' && device.kind !== 'transformer'
-}
 
 interface OperationalStore {
   positions: Partial<Record<string, 'open' | 'closed'>>
@@ -36,7 +34,7 @@ export function createOperationalStore(draft: StoreApi<DraftStore>, getRole: () 
     toggle: id => {
       if (!can(getRole(), 'toggleDevice')) return
       const device = draft.getState().committed.devices.find(item => item.id === id)
-      if (!device || device.kind === 'busbar' || device.kind === 'transformer') return
+      if (!device || !isSwitch(device)) return
       const displayed = getOperationalPosition(get().positions, id) ?? device.normalPosition
       get().setPosition(id, displayed === 'open' ? 'closed' : 'open')
     },

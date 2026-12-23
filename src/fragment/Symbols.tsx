@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 const purple = 'var(--symbol-primary, #6600CC)'
-const grey = '#7F7F7F'
+const grey = 'var(--symbol-secondary, #7F7F7F)'
 
 function Frame({ children }: { children: ReactNode }) {
   return <g fill="none" stroke={purple} strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter">{children}</g>
@@ -76,7 +76,9 @@ function Coil() {
 export function Busbar() { return <Frame><rect x="12" y="44" width="76" height="12" fill={purple} /></Frame> }
 export function BusbarBranch() { return <Frame><rect x="12" y="38" width="76" height="12" fill={purple} /><rect x="45" y="50" width="10" height="23" fill={purple} /></Frame> }
 export function BusbarTaps() { return <Frame><rect x="12" y="35" width="76" height="12" fill={purple} />{[28, 50, 72].map(x => <g key={x}><path d={`M${x} 47V80`} /><circle cx={x} cy="41" r="3" fill="white" stroke="none" /></g>)}</Frame> }
-export function CableTermination() { return <Frame><path d="M50 8V48 M36 48H64L50 67Z M50 67V92" /></Frame> }
+export function CableTermination({ lineType = 'cable' }: { lineType?: 'cable' | 'overhead' } = {}) {
+  return <Frame><path d="M50 8V48" /><path d="M36 48H64L50 67Z" fill={lineType === 'cable' ? purple : 'none'} /></Frame>
+}
 export function Earth() { return <Frame><path d="M50 12V67" /><EarthMark /></Frame> }
 export function TwoWindingTransformer() { return <Windings /> }
 export function RegulatedTwoWindingTransformer() { return <Windings regulated /> }
@@ -114,12 +116,21 @@ export function SeparatorOpen(props: IndicatorProps) { return <Disconnector sepa
 export function AutomaticBreakerClosed(props: IndicatorProps) { return <Disconnector automatic {...props} /> }
 export function AutomaticBreakerOpen(props: IndicatorProps) { return <Disconnector automatic open {...props} /> }
 export function Resistor() { return <Frame><Leads /><path d="M50 20V30 M50 70V80" /><rect x="40" y="30" width="20" height="40" /></Frame> }
-export function SurgeArrester() { return <Frame><path d="M50 4V22 M50 60V96 M34 20L66 62V72" /><rect x="40" y="22" width="20" height="38" /></Frame> }
+export function SurgeArrester() { return <Frame><path d="M50 4V22 M50 60V75 M34 20L66 62V72" /><rect x="40" y="22" width="20" height="38" /><path d="M36 75H64 M40 81H60 M45 87H55" /></Frame> }
 export function Arrester() { return <Frame><path d="M50 4V30 M50 70V96" /><rect x="42" y="30" width="16" height="40" /><path d="M44 34L50 45L56 34Z" fill={purple} /></Frame> }
 export function SparkGap() { return <Frame><path d="M50 4V38 M50 62V96" /><path d="M44 38H56L50 48Z M44 62H56L50 52Z" fill={purple} /></Frame> }
 export function Capacitor() { return <Frame><path d="M50 4V47 M32 47H68 M32 53H68 M50 53V96" /></Frame> }
 export function HighFrequencyTrap() { return <Frame><path d="M50 4V20 M50 70V96" /><Coil /></Frame> }
 export function ArcSuppressionReactor() { return <Frame><path d="M50 4V20" /><Coil /><path d="M50 70V75 M36 75H64 M40 81H60 M45 87H55" /></Frame> }
-export function Fuse() { return <Frame><path d="M50 4V96" /><rect x="41" y="30" width="18" height="40" /></Frame> }
+export function Fuse({ indicatorColor }: { indicatorColor?: string | null } = {}) {
+  return <Frame><path d="M50 4V96" /><rect x="41" y="30" width="18" height="40" fill="white" />
+    {indicatorColor !== null && <path d="M50 30V70" stroke={indicatorColor} />}</Frame>
+}
+export function FuseOpen({ indicatorColor }: { indicatorColor?: string | null } = {}) {
+  return <Frame><path d="M50 4V30 M50 70V96" /><g transform="rotate(-45 50 70)">
+    <rect x="41" y="30" width="18" height="40" fill="white" />
+    {indicatorColor !== null && <path d="M50 30V70" stroke={indicatorColor} />}
+  </g></Frame>
+}
 export function CouplingFilter() { return <Frame><rect x="28" y="30" width="44" height="40" /><text x="50" y="56" textAnchor="middle" fill="#111" stroke="none" fontFamily="Arial" fontSize="16">ФП</text></Frame> }
 

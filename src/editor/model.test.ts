@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocument, moveSegment, parseDocument, portVoltage, removeConnections, resolvePort, routePoints } from './model'
+import { emptyDocument, moveSegment, parseDocument, portVoltage, removeConnections, resolvePort, routePoints, withTransformerVoltages } from './model'
 import type { Document } from './model'
 
 const doc: Document = {
@@ -12,6 +12,23 @@ const doc: Document = {
 }
 
 describe('editor document', () => {
+  it('validates explicit transformer voltages in version 1.5 and preserves legacy meaning', () => {
+    const transformer = { id: 'tr', name: '', kind: 'transformer' as const, voltageKv: 110 as const,
+      secondaryVoltageKv: 10 as const, powerKva: null, position: { x: 0, y: 0 } }
+    const modern: Document = { ...emptyDocument(), schemaVersion: '1.5', devices: [transformer] }
+    expect(parseDocument(JSON.parse(JSON.stringify(modern)))).toEqual(modern)
+    expect(portVoltage(modern, { deviceId: 'tr', portId: 'top' })).toBe(110)
+    expect(portVoltage(modern, { deviceId: 'tr', portId: 'bottom' })).toBe(10)
+    expect(() => parseDocument({ ...modern, devices: [{ ...transformer, secondaryVoltageKv: 35 }] })).toThrow()
+    const { secondaryVoltageKv: _secondaryVoltageKv, ...missing } = transformer
+    expect(() => parseDocument({ ...modern, devices: [missing] })).toThrow()
+    expect(() => parseDocument({ ...modern, schemaVersion: '1.4' })).toThrow()
+    const legacy = { ...emptyDocument(), schemaVersion: '1.4', devices: [{ ...missing, voltageKv: 10 }] }
+    expect(portVoltage(parseDocument(legacy), { deviceId: 'tr', portId: 'bottom' })).toBe(0.4)
+    const migrated = withTransformerVoltages(parseDocument(legacy))
+    expect(migrated.devices[0]).toMatchObject({ secondaryVoltageKv: 0.4 })
+    expect(parseDocument(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated)
+  })
   it('validates and round-trips transformer power without inventing legacy values', () => {
     const transformer = { id: 'tr', name: 'Т1', kind: 'transformer' as const, voltageKv: 10 as const, position: { x: 0, y: 0 } }
     const legacy = { ...emptyDocument(), devices: [transformer] }

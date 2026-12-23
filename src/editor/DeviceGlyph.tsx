@@ -1,5 +1,5 @@
-import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, SeparatorClosed, SeparatorOpen, TwoWindingTransformer } from '../fragment/Symbols'
-import type { Device } from './model'
+import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CableTermination, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, CurrentTransformer, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, Fuse, FuseOpen, SeparatorClosed, SeparatorOpen, SurgeArrester, TwoWindingTransformer, VoltageTransformer } from '../fragment/Symbols'
+import { isSwitch, type Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
 import { GRID } from './glyphGeometry'
@@ -15,17 +15,26 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
   }
   const size = device.kind === 'transformer' ? 2 : 1
   const unknown = position === 'unknown'
-  const state = device.kind === 'transformer' ? undefined : unknown && showNormalWhenUnknown ? device.normalPosition : position ?? device.normalPosition
+  const state = isSwitch(device) ? unknown && showNormalWhenUnknown ? device.normalPosition : position ?? device.normalPosition : undefined
   const indicatorColor = unknown ? (showNormalWhenUnknown ? '#64748b' : null) : state === 'closed' ? '#d50000' : state === 'open' ? '#008000' : null
   const indicator = { indicatorColor }
   return <g transform={`translate(${x - 50 * size} ${y}) scale(${size})`}
-    style={{ '--symbol-primary': voltageColors[device.voltageKv] } as CSSProperties}>
-    {device.kind === 'transformer' ? <><TwoWindingTransformer /><path d="M50 0V8" stroke={voltageColors[device.voltageKv]} strokeWidth="2" /><path d="M50 80V100" stroke={voltageColors[0.4]} strokeWidth="2" /></> : <>
+    style={{ '--symbol-primary': voltageColors[device.voltageKv],
+      ...(device.kind === 'transformer' ? { '--symbol-secondary': voltageColors[device.secondaryVoltageKv ?? 0.4] } : {}) } as CSSProperties}>
+    {device.kind === 'transformer' ? <><TwoWindingTransformer /><path d="M50 0V8" stroke={voltageColors[device.voltageKv]} strokeWidth="2" /><path d="M50 80V100" stroke={voltageColors[device.secondaryVoltageKv ?? 0.4]} strokeWidth="2" /></> : !isSwitch(device) ? <>
+      {device.kind === 'surgeArrester' ? <SurgeArrester /> :
+        device.kind === 'currentTransformer' ? <CurrentTransformer /> :
+        device.kind === 'voltageTransformer' ? <VoltageTransformer /> :
+        device.kind === 'lineTermination' ? <CableTermination lineType={device.lineType} /> : null}
+      <path d={device.kind === 'lineTermination' ? 'M50 0V8' : device.kind === 'currentTransformer' ? 'M50 0V4 M50 96V100' : 'M50 0V4'}
+        stroke={voltageColors[device.voltageKv]} strokeWidth="2" />
+    </> : <>
       {device.kind === 'breaker' ? (state === 'closed' ? <BreakerClosed {...indicator} /> : <BreakerOpen {...indicator} />) :
         device.kind === 'disconnector' ? (state === 'closed' ? <DisconnectorClosed {...indicator} /> : <DisconnectorOpen {...indicator} />) :
         device.kind === 'automaticBreaker' ? (state === 'closed' ? <AutomaticBreakerClosed {...indicator} /> : <AutomaticBreakerOpen {...indicator} />) :
         device.kind === 'earthingSwitch' ? (state === 'closed' ? <EarthingSwitchClosed {...indicator} /> : <EarthingSwitchOpen {...indicator} />) :
         device.kind === 'separator' ? (state === 'closed' ? <SeparatorClosed {...indicator} /> : <SeparatorOpen {...indicator} />) :
+        device.kind === 'fuse' ? (state === 'closed' ? <Fuse {...indicator} /> : state === 'open' ? <FuseOpen {...indicator} /> : null) :
         device.carriagePosition === 'repair' ? <CarriageRepair {...indicator} /> : device.carriagePosition === 'test' ? <CarriageTest {...indicator} /> :
         state === 'closed' ? <CarriageClosed {...indicator} /> : <CarriageOpen {...indicator} />}
       <path d={device.kind === 'earthingSwitch' ? 'M50 0V4' : 'M50 0V4 M50 96V100'} stroke={voltageColors[device.voltageKv]} strokeWidth="2" />

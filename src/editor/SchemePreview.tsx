@@ -71,7 +71,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
               {actionable && !normalView && <rect x={x - 20} y={y + 30} width="40" height="40" fill="transparent"
                 role={canEdit ? 'button' : undefined} tabIndex={canEdit ? 0 : undefined}
                 className="simulation-device"
-                aria-label={`${device.name || device.kind}: ${state === 'unknown' && device.kind !== 'busbar' && device.kind !== 'transformer' ? `нормально ${device.normalPosition === 'open' ? 'отключён' : 'включён'}, оперативное положение не подтверждено` : `учебное положение ${state === 'open' ? 'отключён' : 'включён'}${device.kind !== 'busbar' && device.kind !== 'transformer' && state !== device.normalPosition ? ', отличается от нормального' : ''}`}`}
+                aria-label={`${device.name || device.kind}: ${state === 'unknown' && isSwitch(device) ? `нормально ${device.normalPosition === 'open' ? 'отключён' : 'включён'}, оперативное положение не подтверждено` : `учебное положение ${state === 'open' ? 'отключён' : 'включён'}${isSwitch(device) && state !== device.normalPosition ? ', отличается от нормального' : ''}`}`}
                 onDoubleClick={() => {
                   if (!canEdit) return
                   operational.getState().toggle(device.id)
