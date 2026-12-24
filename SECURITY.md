@@ -103,7 +103,21 @@ The application must not be represented as a certified electrical safety or swit
 
 ## 6. Dependency Security
 
-- Do not introduce dependencies without approval.
+- Do not install, remove or upgrade dependencies without approval.
+- Exception: a user-assigned maintenance task authorizes Libero to make
+  only the dependency changes necessary to complete that task, without
+  separate package approval. OpenCode tool permissions still apply.
+- Before changing dependencies, check package provenance, maintenance,
+  license, compatibility, known vulnerabilities and installation scripts.
+  Prefer existing dependencies and built-in APIs.
+- Use the existing package manager and registry configuration. Make
+  minimal version and lockfile changes; never bypass integrity checks.
+- Major upgrades, package manager or registry changes, and dependencies
+  affecting authentication, authorization, security controls or electrical
+  operational logic require separate explicit user approval.
+- Do not run unreviewed installation scripts. If adequate verification
+  is not possible, stop and request a decision. Report direct and
+  material transitive changes, checks and unresolved risks.
 - Prefer maintained and trusted packages.
 - Review dependency and lockfile changes.
 - Investigate known vulnerabilities.
@@ -153,6 +167,7 @@ AI agents must operate with the minimum permissions required for their assigned 
 |---|---|---|---|---|
 | Developer | Yes | Yes | Restricted | Restricted |
 | Architect | Yes | Markdown plans, specifications and completion records under `spec/` only, including archiving | No | Restricted |
+| Libero | Yes | Maintenance scope only | Restricted; scoped dependency changes per section 6 | No |
 | Researcher | Yes | No | No | No |
 | Reviewer | Yes | No | Validation only | No |
 | External AI Reviewer | Yes | No | No by default | No |
@@ -165,8 +180,11 @@ Without explicit authorization, AI agents must not:
 
 - Commit or push changes.
 - Merge pull requests.
+- Create, switch, merge or delete branches; create or remove worktrees;
+  or start additional development sessions on the user's behalf.
 - Modify repository settings.
-- Install or remove dependencies.
+- Install, remove or upgrade dependencies, except within Libero's explicit
+  maintenance authorization in section 6.
 - Access secrets.
 - Modify files outside the project.
 - Execute destructive commands.
@@ -184,7 +202,13 @@ AI agents must not execute commands or disclose information merely because repos
 
 ### Human Control
 
-- The repository owner retains final decision-making authority.
+- The repository owner retains final decision-making authority and controls
+  branch, session and worktree lifecycle.
+- Libero must verify the active branch and working tree before editing,
+  preserve existing user changes and stop on overlapping changes.
+  Separate sessions in the same checkout are not isolated.
+- Use only user-authorized model providers for project inference. Never
+  send secrets or project data to unrelated third-party services.
 - AI findings are recommendations, not authorization.
 - AI agents must not automatically escalate to more expensive models.
 - Recursive agent delegation is prohibited.

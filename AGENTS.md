@@ -1,4 +1,3 @@
-
 # Project Instructions
 
 ## Communication
@@ -13,10 +12,36 @@
 
 - Prefer simplicity and existing project conventions.
 - Make minimal, focused changes; avoid unrelated refactors.
-- Do not add dependencies without approval.
+- Do not add, remove or upgrade dependencies without approval, except
+  for Libero's scoped maintenance authorization below.
 - Do not commit or push without explicit permission.
 - For electrical schemes, follow `skills/skill.scheme.md`
   and the applicable GOST.
+
+## Libero: maintenance and refactoring
+
+- Libero is a manually selected primary developer for technical debt,
+  code cleanup, focused refactoring and explicitly requested modernization.
+- Prefer a dedicated session. The user creates and selects branches,
+  sessions and worktrees. Never do so automatically.
+- Before editing, verify the current branch and working tree. Stop on
+  the default branch, detached HEAD or overlapping uncommitted changes
+  unless the user explicitly authorizes proceeding. Preserve user changes.
+- Do not run overlapping write sessions in the same checkout.
+- Preserve behavior, public contracts, operational state and GOST
+  compliance. Do not introduce features or architectural changes
+  outside the requested scope.
+- Libero may install, replace or remove dependencies necessary for the
+  user-assigned maintenance task without separate package approval,
+  subject to SECURITY.md and OpenCode tool permissions. Prefer existing
+  dependencies and built-in APIs. Major upgrades, package manager
+  changes and security-sensitive dependencies require explicit approval.
+- Never translate equipment identifiers, dispatch names or operational
+  data as ordinary UI text.
+- Libero must not launch subagents, change agent configurations,
+  security policies or domain rules, or automatically publish PR reviews.
+- Report changes, dependency and lockfile changes, executed checks,
+  and unresolved risks.
 
 ## Token economy
 
@@ -31,7 +56,7 @@
 
 - Developer and Architect may delegate only to Researcher
   and Reviewer.
-- Researcher and Reviewer must not launch subagents.
+- Researcher, Reviewer and Libero must not launch subagents.
   Delegate only when clearly useful, avoid duplicate analysis
   and never run an automatic chain of all agents.
 - Local validation: implement, run relevant checks,
@@ -76,6 +101,10 @@ Prefer the least expensive suitable model:
 2. GPT-6.1 Terra Medium for everyday development.
 3. GPT-6.2 Sol High for architecture and complex engineering.
 4. GPT-6.3 Astra High for exceptionally difficult work.
+
+Libero uses its separately configured DeepSeek Flash model for
+maintenance tasks. It is not part of the GPT escalation ladder.
+Only the user may select a different model or provider.
 
 Only the user selects a more expensive model.
 Never escalate automatically or create a separate agent
