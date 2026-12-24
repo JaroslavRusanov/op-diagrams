@@ -184,7 +184,7 @@ header .role-current {
 .simulation-device:focus-visible { stroke: #2563eb; stroke-width: 2; }
 .editor-device, .editor-segment, .editor-port { cursor: pointer; }
 .editor-label { font: 13px Arial, sans-serif; fill: #111; cursor: text; }
-.editor-canvas input { width: 100%; box-sizing: border-box; }
+.editor-canvas textarea { width: 100%; height: 100%; box-sizing: border-box; resize: none; }
 .palette button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 .editor-workspace { min-width: 0; overflow-x: auto; }
 
@@ -278,6 +278,7 @@ header .role-current {
 }
 
 .editor-floating-toolbar input,
+.editor-floating-toolbar textarea,
 .editor-floating-toolbar select {
   box-sizing: border-box;
   max-width: 100%;

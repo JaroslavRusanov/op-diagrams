@@ -1,10 +1,9 @@
-import { portPosition, portVoltage, resolvePort } from './model'
+import { devicePortIds, portPosition, portVoltage, resolvePort } from './model'
 import type { Document, Point, PortRef } from './model'
 
 export function nearbyPorts(doc: Document, point: Point, radius: number): PortRef[] {
   return doc.devices.flatMap(device => {
-    const ids = device.kind === 'busbar' ? device.taps.map(tap => tap.id) :
-      device.kind === 'earthingSwitch' ? ['top'] : ['top', 'bottom']
+    const ids = devicePortIds(device)
     return ids.flatMap(portId => {
       const position = portPosition(device, portId)
       return position && Math.hypot(position.x - point.x, position.y - point.y) <= radius

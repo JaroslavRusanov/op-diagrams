@@ -3,8 +3,7 @@ import type { CSSProperties } from 'react'
 import { symbols } from './symbolCatalog'
 import { voltageColors, voltages } from '../editor/voltage'
 import type { Voltage } from '../editor/voltage'
-import { paletteSections } from '../editor/palette'
-import type { PaletteSelection } from '../editor/palette'
+import { PALETTE_MIME, paletteEntries, type PaletteSelection } from '../editor/palette'
 
 export default function SymbolPalette({ onAdd }: { onAdd: (selection: PaletteSelection) => void }) {
   const [voltage, setVoltage] = useState<Voltage>(110)
@@ -16,15 +15,15 @@ export default function SymbolPalette({ onAdd }: { onAdd: (selection: PaletteSel
         {voltages.map(value => <button key={value} type="button" aria-pressed={voltage === value}
           onClick={() => setVoltage(value)}>{String(value).replace('.', ',')} кВ</button>)}
       </div>
-      {(voltage === 10 || voltage === 6) && <p>Трансформатор: {voltage}/0,4 кВ.</p>}
+      <p>Для трансформатора нижняя обмотка по умолчанию 0,4 кВ; её класс можно изменить в свойствах.</p>
       <ol className="symbol-list">
-        {paletteSections[voltage].map(({ kind, index }) => {
+        {paletteEntries.map(({ kind, index }) => {
           const { name, Component } = symbols[index]
           const selection = { kind, voltageKv: voltage }
           return <li key={kind}>
             <button type="button" className="symbol-button" draggable
               onDragStart={event => {
-                event.dataTransfer.setData('application/x-scheme-device', JSON.stringify(selection))
+                event.dataTransfer.setData(PALETTE_MIME, JSON.stringify(selection))
                 event.dataTransfer.effectAllowed = 'copy'
               }}
               onClick={() => onAdd(selection)}>

@@ -1,0 +1,39 @@
+import { connectionIssue, nearbyPorts, withPreviewTaps } from './connectionTarget'
+import { resolvePort, type Document, type Point, type PortRef } from './model'
+
+export type PendingTap = { deviceId: string; id: string; offset: number } | null
+
+export function attachTap(current: Document, tap: NonNullable<PendingTap>): Document {
+  return {
+    ...current,
+    devices: current.devices.map(device => device.id === tap.deviceId && device.kind === 'busbar'
+      ? { ...device, taps: [...device.taps, { id: tap.id, offset: tap.offset, automatic: true }] }
+      : device),
+  }
+}
+
+export function prepareConnection(
+  doc: Document, endpoint: PortRef, tap: PendingTap, pointer: Point, radius: number,
+  from: PortRef | null, sourceTap: PendingTap, createConnectionId: () => string,
+): { kind: 'error'; message: string } | { kind: 'pending' } | { kind: 'ready'; doc: Document } {
+  let nextDoc = doc
+  if (from && sourceTap) nextDoc = attachTap(nextDoc, sourceTap)
+  if (tap) nextDoc = attachTap(nextDoc, tap)
+  const atPointer = nearbyPorts(withPreviewTaps(nextDoc, pointer, radius), pointer, radius)
+  if (atPointer.length > 1) return { kind: 'error', message: 'Рядом несколько выводов: разнесите их и выберите нужный.' }
+  if (atPointer.length !== 1 || atPointer[0].deviceId !== endpoint.deviceId || atPointer[0].portId !== endpoint.portId)
+    return { kind: 'error', message: 'Вывод не найден под указателем.' }
+  const occupied = nextDoc.connections.some(c => [c.from, c.to].some(p => p.deviceId === endpoint.deviceId && p.portId === endpoint.portId))
+  if (occupied) return { kind: 'error', message: 'Этот вывод уже подключён.' }
+  if (!resolvePort(nextDoc, endpoint)) return { kind: 'error', message: 'Вывод не найден.' }
+  if (!from) return { kind: 'pending' }
+  if (nextDoc.connections.some(c => [c.from, c.to].some(p => p.deviceId === from.deviceId && p.portId === from.portId)))
+    return { kind: 'error', message: 'Исходный вывод уже подключён.' }
+  if (from.deviceId === endpoint.deviceId) return { kind: 'error', message: 'Выберите вывод другого элемента.' }
+  const issue = connectionIssue(nextDoc, from, endpoint)
+  if (issue) return { kind: 'error', message: issue }
+  return { kind: 'ready', doc: {
+    ...nextDoc, schemaVersion: (sourceTap || tap) && nextDoc.schemaVersion !== '1.4' && nextDoc.schemaVersion !== '1.5' && nextDoc.schemaVersion !== '1.6' ? '1.3' : nextDoc.schemaVersion,
+    connections: [...nextDoc.connections, { id: createConnectionId(), from, to: endpoint, route: { mode: 'auto' } }],
+  } }
+}

@@ -7,6 +7,16 @@ import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
 describe('read-only scheme preview', () => {
+  it('centres the voltage transformer label below the symbol', () => {
+    const doc = { ...emptyDocument(), schemaVersion: '1.6', devices: [{
+      id: 'vt', name: 'ТН1', kind: 'voltageTransformer', voltageKv: 10, position: { x: 2, y: 3 },
+    }] }
+    const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('<text x="20" y="110" text-anchor="middle" dominant-baseline="hanging" class="scheme-preview-label">ТН1</text>')
+  })
+
   it('renders a crossing symbol for independent lines', () => {
     const device = (id: string, x: number, y: number) => ({
       id, name: '', kind: 'breaker', voltageKv: 10, position: { x, y }, normalPosition: 'open',
@@ -35,6 +45,23 @@ describe('read-only scheme preview', () => {
     const operational = createOperationalStore(draft, () => 'user')
     const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
     expect(html).toContain('1,25 МВА')
+  })
+
+  it('keeps multiline transformer names separate from power and within the preview', () => {
+    const name = Array.from({ length: 20 }, (_, i) => `Строка ${i + 1}`).join('\n')
+    const doc = { ...emptyDocument(), schemaVersion: '1.4', devices: [{
+      id: 'tr', name, kind: 'transformer', voltageKv: 10,
+      position: { x: 2, y: 60 }, powerKva: 1250,
+    }] }
+    const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('<tspan x="80" dy="16">Строка 20</tspan>')
+    expect(html).toContain('y="1027" class="scheme-preview-label"')
+    const match = html.match(/viewBox="([^"]+)"/)
+    expect(match).not.toBeNull()
+    const [, top, , height] = match![1].split(' ').map(Number)
+    expect(top + height).toBeGreaterThan(1027)
   })
 
   it('renders committed draft, not a transient preview or editor controls', () => {

@@ -7,21 +7,39 @@ type Base = { id: string; name: string; position: Point; voltageKv: Voltage }
 export type Device =
   | (Base & { kind: 'busbar'; length: number; taps: { id: string; offset: number; automatic?: true }[] })
   | (Base & { kind: 'breaker'; normalPosition: 'open' | 'closed' })
+  | (Base & { kind: 'fuse'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'disconnector'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'automaticBreaker'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'earthingSwitch'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'separator'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'carriage'; normalPosition: 'open' | 'closed'; carriagePosition: 'work' | 'repair' | 'test' })
-  | (Base & { kind: 'transformer'; powerKva?: number | null })
+  | (Base & { kind: 'transformer'; powerKva?: number | null; secondaryVoltageKv?: Voltage })
+  | (Base & { kind: 'surgeArrester' | 'currentTransformer' | 'voltageTransformer' })
+  | (Base & { kind: 'lineTermination'; lineType: 'cable' | 'overhead' })
 export type Connection = {
   id: string
   from: PortRef
   to: PortRef
   route: { mode: 'auto' } | { mode: 'manual'; via: Point[] }
 }
-export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4'; id: string; name: string; devices: Device[]; connections: Connection[] }
+export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '1.6'; id: string; name: string; devices: Device[]; connections: Connection[] }
 
 export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: 'Новая схема', devices: [], connections: [] })
+
+export function isSwitch(device: Device): device is Extract<Device, { normalPosition: 'open' | 'closed' }> {
+  return 'normalPosition' in device
+}
+
+export function devicePortIds(device: Device): string[] {
+  if (device.kind === 'busbar') return device.taps.map(tap => tap.id)
+  return device.kind === 'earthingSwitch' || device.kind === 'surgeArrester' ||
+    device.kind === 'voltageTransformer' || device.kind === 'lineTermination' ? ['top'] : ['top', 'bottom']
+}
+
+export function withTransformerVoltages(doc: Document): Document {
+  return { ...doc, schemaVersion: doc.schemaVersion === '1.6' ? '1.6' : '1.5', devices: doc.devices.map(device =>
+    device.kind === 'transformer' ? { ...device, secondaryVoltageKv: device.secondaryVoltageKv ?? 0.4 } : device) }
+}
 
 export function removeConnections(doc: Document, remove: (connection: Connection) => boolean): Document {
   const removed = doc.connections.filter(remove)
@@ -44,7 +62,7 @@ export function portPosition(device: Device, portId: string): Point | null {
     return tap ? { x: device.position.x + tap.offset, y: device.position.y } : null
   }
   if (portId !== 'top' && portId !== 'bottom') return null
-  if (device.kind === 'earthingSwitch' && portId === 'bottom') return null
+  if (!devicePortIds(device).includes(portId)) return null
   return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? (device.kind === 'transformer' ? 20 : 10) : 0) }
 }
 
@@ -56,7 +74,7 @@ export function resolvePort(doc: Document, ref: PortRef): Point | null {
 export function portVoltage(doc: Document, ref: PortRef): number | null {
   const device = doc.devices.find(item => item.id === ref.deviceId)
   if (!device || !portPosition(device, ref.portId)) return null
-  return device.kind === 'transformer' && ref.portId === 'bottom' ? 0.4 : device.voltageKv
+  return device.kind === 'transformer' && ref.portId === 'bottom' ? device.secondaryVoltageKv ?? 0.4 : device.voltageKv
 }
 
 function appendOrthogonal(points: Point[], target: Point) {
@@ -98,16 +116,17 @@ const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(val
 
 export function parseDocument(value: unknown): Document {
   const fail = (): never => { throw new Error('Некорректный файл схемы: проверьте формат, координаты и подключения.') }
-  if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || (value.schemaVersion !== '1.0' && value.schemaVersion !== '1.1' && value.schemaVersion !== '1.2' && value.schemaVersion !== '1.3' && value.schemaVersion !== '1.4') || !id(value.id) || !text(value.name) ||
+  if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || (value.schemaVersion !== '1.0' && value.schemaVersion !== '1.1' && value.schemaVersion !== '1.2' && value.schemaVersion !== '1.3' && value.schemaVersion !== '1.4' && value.schemaVersion !== '1.5' && value.schemaVersion !== '1.6') || !id(value.id) || !text(value.name) ||
       !Array.isArray(value.devices) || value.devices.length > 1000 ||
       !Array.isArray(value.connections) || value.connections.length > 2000) return fail()
   const devices: Device[] = []
   const ids = new Set<string>()
   for (const item of value.devices) {
-    if (!object(item) || !only(item, ['id', 'name', 'position', 'voltageKv', 'kind', ...(item.kind === 'busbar' ? ['length', 'taps'] : item.kind === 'transformer' && value.schemaVersion === '1.4' ? ['powerKva'] : item.kind === 'carriage' ? ['normalPosition', 'carriagePosition'] : ['breaker', 'disconnector', 'automaticBreaker', 'earthingSwitch', 'separator'].includes(String(item.kind)) ? ['normalPosition'] : [])]) ||
+    if (!object(item) || !only(item, ['id', 'name', 'position', 'voltageKv', 'kind', ...(item.kind === 'busbar' ? ['length', 'taps'] : item.kind === 'transformer' && (value.schemaVersion === '1.5' || value.schemaVersion === '1.6') ? ['powerKva', 'secondaryVoltageKv'] : item.kind === 'transformer' && value.schemaVersion === '1.4' ? ['powerKva'] : item.kind === 'carriage' ? ['normalPosition', 'carriagePosition'] : item.kind === 'lineTermination' ? ['lineType'] : ['breaker', 'disconnector', 'automaticBreaker', 'earthingSwitch', 'separator', 'fuse'].includes(String(item.kind)) ? ['normalPosition'] : [])]) ||
         !id(item.id) || ids.has(item.id) || !text(item.name) || !point(item.position) || !only(item.position, ['x', 'y']) ||
         !isVoltage(item.voltageKv) || ((value.schemaVersion === '1.0' || value.schemaVersion === '1.1') && item.voltageKv !== 10) ||
-        (item.kind === 'transformer' && item.voltageKv !== 6 && item.voltageKv !== 10)) return fail()
+        (item.kind === 'transformer' && value.schemaVersion !== '1.5' && value.schemaVersion !== '1.6' && item.voltageKv !== 6 && item.voltageKv !== 10) ||
+        (['fuse', 'surgeArrester', 'currentTransformer', 'voltageTransformer', 'lineTermination'].includes(String(item.kind)) && value.schemaVersion !== '1.6')) return fail()
     ids.add(item.id)
     if (value.schemaVersion === '1.0' && (item.kind === 'earthingSwitch' || item.kind === 'separator')) return fail()
     const base = { id: item.id, name: item.name, position: item.position, voltageKv: item.voltageKv }
@@ -115,7 +134,7 @@ export function parseDocument(value: unknown): Document {
       if (!integer(item.length) || item.length < 4 || item.length > 200 || !Array.isArray(item.taps) || item.taps.length > 200) return fail()
       const taps: Extract<Device, { kind: 'busbar' }>['taps'] = []
       for (const tap of item.taps) {
-        if (!object(tap) || !only(tap, value.schemaVersion === '1.3' || value.schemaVersion === '1.4' ? ['id', 'offset', 'automatic'] : ['id', 'offset']) ||
+        if (!object(tap) || !only(tap, value.schemaVersion === '1.3' || value.schemaVersion === '1.4' || value.schemaVersion === '1.5' || value.schemaVersion === '1.6' ? ['id', 'offset', 'automatic'] : ['id', 'offset']) ||
             ('automatic' in tap && tap.automatic !== true) || !id(tap.id) || !integer(tap.offset) || tap.offset < 0 || tap.offset > item.length ||
             taps.some(existing => existing.id === tap.id || existing.offset === tap.offset)) return fail()
         taps.push({ id: tap.id, offset: tap.offset, ...(tap.automatic === true ? { automatic: true as const } : {}) })
@@ -123,19 +142,25 @@ export function parseDocument(value: unknown): Document {
       devices.push({ ...base, kind: 'busbar', length: item.length, taps })
     } else if (item.kind === 'breaker' && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
       devices.push({ ...base, kind: 'breaker', normalPosition: item.normalPosition })
-    } else if ((item.kind === 'disconnector' || item.kind === 'automaticBreaker' || item.kind === 'earthingSwitch' || item.kind === 'separator') && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
+    } else if ((item.kind === 'disconnector' || item.kind === 'automaticBreaker' || item.kind === 'earthingSwitch' || item.kind === 'separator' || item.kind === 'fuse') && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
       devices.push({ ...base, kind: item.kind, normalPosition: item.normalPosition })
     } else if (item.kind === 'carriage' && (item.normalPosition === 'open' || item.normalPosition === 'closed') &&
         (item.carriagePosition === 'work' || ((item.carriagePosition === 'repair' || item.carriagePosition === 'test') && item.normalPosition === 'open'))) {
       devices.push({ ...base, kind: 'carriage', normalPosition: item.normalPosition, carriagePosition: item.carriagePosition })
     } else if (item.kind === 'transformer') {
+      if ((value.schemaVersion === '1.5' || value.schemaVersion === '1.6') && !isVoltage(item.secondaryVoltageKv)) return fail()
       if ('powerKva' in item && item.powerKva !== null &&
           (typeof item.powerKva !== 'number' || !Number.isFinite(item.powerKva) || item.powerKva <= 0)) return fail()
-      devices.push({ ...base, kind: 'transformer', powerKva: (item.powerKva ?? null) as number | null })
+      devices.push({ ...base, kind: 'transformer', powerKva: (item.powerKva ?? null) as number | null,
+        ...(value.schemaVersion === '1.5' || value.schemaVersion === '1.6' ? { secondaryVoltageKv: item.secondaryVoltageKv as Voltage } : {}) })
+    } else if (item.kind === 'surgeArrester' || item.kind === 'currentTransformer' || item.kind === 'voltageTransformer') {
+      devices.push({ ...base, kind: item.kind })
+    } else if (item.kind === 'lineTermination' && (item.lineType === 'cable' || item.lineType === 'overhead')) {
+      devices.push({ ...base, kind: item.kind, lineType: item.lineType })
     }
     else return fail()
   }
-  const doc: Document = { schemaVersion: devices.some(device => device.kind === 'transformer') ? '1.4' : value.schemaVersion, id: value.id, name: value.name, devices, connections: [] }
+  const doc: Document = { schemaVersion: value.schemaVersion === '1.5' || value.schemaVersion === '1.6' ? value.schemaVersion : devices.some(device => device.kind === 'transformer') ? '1.4' : value.schemaVersion, id: value.id, name: value.name, devices, connections: [] }
   const usedPorts = new Set<string>()
   for (const item of value.connections) {
     if (!object(item) || !only(item, ['id', 'from', 'to', 'route']) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
