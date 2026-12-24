@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import i18n from '../i18n'
 import { DeviceGlyph } from './DeviceGlyph'
 import { createDraftStore } from './draft'
 import { devicePortIds, emptyDocument, isSwitch, parseDocument, portVoltage, resolvePort, type Device } from './model'
@@ -66,7 +67,7 @@ describe('static primary equipment', () => {
       for (const voltageKv of [110, 10, 6, 0.4] as PaletteSelection['voltageKv'][])
         expect(isPaletteSelection({ kind, voltageKv })).toBe(true)
       const entry = paletteEntries.find(item => item.kind === kind)
-      expect(entry && symbols[entry.index].name).toBe(labels[kind])
+      expect(entry && i18n.t(`palette:${symbols[entry.index].nameKey}`)).toBe(labels[kind])
     }
   })
 })

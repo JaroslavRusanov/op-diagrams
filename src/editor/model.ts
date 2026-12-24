@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import { isVoltage } from './voltage'
 import type { Voltage } from './voltage'
 
@@ -24,7 +25,7 @@ export type Connection = {
 }
 export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '1.6'; id: string; name: string; devices: Device[]; connections: Connection[] }
 
-export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: 'Новая схема', devices: [], connections: [] })
+export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: i18n.t('common:document.defaultName'), devices: [], connections: [] })
 
 export function isSwitch(device: Device): device is Extract<Device, { normalPosition: 'open' | 'closed' }> {
   return 'normalPosition' in device
@@ -115,7 +116,7 @@ const ref = (value: unknown): value is PortRef => object(value) && id(value.devi
 const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key))
 
 export function parseDocument(value: unknown): Document {
-  const fail = (): never => { throw new Error('Некорректный файл схемы: проверьте формат, координаты и подключения.') }
+  const fail = (): never => { throw new Error(i18n.t('errors:model.invalidDocument')) }
   if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || (value.schemaVersion !== '1.0' && value.schemaVersion !== '1.1' && value.schemaVersion !== '1.2' && value.schemaVersion !== '1.3' && value.schemaVersion !== '1.4' && value.schemaVersion !== '1.5' && value.schemaVersion !== '1.6') || !id(value.id) || !text(value.name) ||
       !Array.isArray(value.devices) || value.devices.length > 1000 ||
       !Array.isArray(value.connections) || value.connections.length > 2000) return fail()

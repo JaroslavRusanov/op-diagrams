@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import { devicePortIds, portPosition, portVoltage, resolvePort } from './model'
 import type { Document, Point, PortRef } from './model'
 
@@ -35,21 +36,21 @@ export function wireTarget(doc: Document, point: Point, radius: number):
   const preview = withPreviewTaps(doc, point, radius)
   const targets = nearbyPorts(preview, point, radius)
   if (targets.length !== 1) return { kind: 'error', message: targets.length
-    ? 'Рядом несколько выводов: разнесите их и выберите нужный.'
-    : 'Выберите вывод или отпайку на шине.' }
+    ? i18n.t('errors:connection.nearbyPorts')
+    : i18n.t('errors:connection.choosePortOrTap') }
   const ref = targets[0]
   if (resolvePort(doc, ref)) return { kind: 'port', ref }
   const device = preview.devices.find(item => item.id === ref.deviceId)
   const tap = device?.kind === 'busbar' ? device.taps.find(item => item.id === ref.portId) : null
   return tap ? { kind: 'tap', deviceId: ref.deviceId, offset: tap.offset }
-    : { kind: 'error', message: 'Вывод не найден.' }
+    : { kind: 'error', message: i18n.t('errors:connection.portNotFound') }
 }
 
 export function connectionIssue(doc: Document, from: PortRef, to: PortRef): string | null {
   const occupied = doc.connections.some(c => [c.from, c.to].some(p => p.deviceId === to.deviceId && p.portId === to.portId))
-  if (occupied) return 'Этот вывод уже подключён.'
-  if (portVoltage(doc, from) === null || portVoltage(doc, to) === null) return 'Вывод не найден.'
-  if (from.deviceId === to.deviceId) return 'Выберите вывод другого элемента.'
-  if (portVoltage(doc, from) !== portVoltage(doc, to)) return 'Напряжения выводов не совпадают.'
+  if (occupied) return i18n.t('errors:connection.alreadyConnected')
+  if (portVoltage(doc, from) === null || portVoltage(doc, to) === null) return i18n.t('errors:connection.portNotFound')
+  if (from.deviceId === to.deviceId) return i18n.t('errors:connection.sameDevice')
+  if (portVoltage(doc, from) !== portVoltage(doc, to)) return i18n.t('errors:connection.voltageMismatch')
   return null
 }

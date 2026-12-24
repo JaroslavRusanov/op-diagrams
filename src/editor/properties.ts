@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import { isSwitch, portVoltage, withTransformerVoltages, type Device, type Document } from './model'
 import { isVoltage } from './voltage'
 
@@ -11,31 +12,31 @@ export type DeviceProperties = {
 }
 
 export function applyDeviceProperties(device: Device, properties: DeviceProperties): Device {
-  if (properties.name.length > 200) throw new Error('Наименование не должно превышать 200 символов.')
+  if (properties.name.length > 200) throw new Error(i18n.t('errors:properties.nameTooLong'))
   if (device.kind === 'transformer') {
     const raw = properties.powerKva?.trim() ?? ''
     const powerKva = raw === '' ? null : Number(raw)
     if (powerKva !== null && (!Number.isFinite(powerKva) || powerKva <= 0)) {
-      throw new Error('Мощность должна быть положительным числом в кВА.')
+      throw new Error(i18n.t('errors:properties.powerInvalid'))
     }
     const voltageKv = properties.voltageKv === undefined ? device.voltageKv : Number(properties.voltageKv)
     const secondaryVoltageKv = properties.secondaryVoltageKv === undefined ? device.secondaryVoltageKv : Number(properties.secondaryVoltageKv)
     if (!isVoltage(voltageKv) || (secondaryVoltageKv !== undefined && !isVoltage(secondaryVoltageKv))) {
-      throw new Error('Выберите допустимые классы напряжения обмоток.')
+      throw new Error(i18n.t('errors:properties.voltageInvalid'))
     }
     return { ...device, name: properties.name, powerKva, voltageKv,
       ...(secondaryVoltageKv === undefined ? {} : { secondaryVoltageKv }) }
   }
   if (device.kind === 'busbar') return { ...device, name: properties.name }
   if (device.kind === 'lineTermination') {
-    if (properties.lineType !== 'cable' && properties.lineType !== 'overhead') throw new Error('Выберите тип линии.')
+    if (properties.lineType !== 'cable' && properties.lineType !== 'overhead') throw new Error(i18n.t('errors:properties.lineTypeInvalid'))
     return { ...device, name: properties.name, lineType: properties.lineType }
   }
   if (!isSwitch(device)) return { ...device, name: properties.name }
   const normalPosition = properties.normalPosition
-  if (normalPosition !== 'open' && normalPosition !== 'closed') throw new Error('Выберите нормальное положение.')
+  if (normalPosition !== 'open' && normalPosition !== 'closed') throw new Error(i18n.t('errors:properties.normalPositionInvalid'))
   if (device.kind === 'carriage' && device.carriagePosition !== 'work' && normalPosition !== 'open') {
-    throw new Error('Выключатель на тележке вне рабочего положения должен быть отключён.')
+    throw new Error(i18n.t('errors:properties.carriagePositionInvalid'))
   }
   return { ...device, name: properties.name, normalPosition }
 }
@@ -46,7 +47,7 @@ export function updateDeviceProperties(doc: Document, device: Device): Document 
   if (next.connections.some(connection =>
     (connection.from.deviceId === device.id || connection.to.deviceId === device.id) &&
     portVoltage(next, connection.from) !== portVoltage(next, connection.to))) {
-    throw new Error('Нельзя изменить напряжение: отключите несовместимые линии от обмотки.')
+    throw new Error(i18n.t('errors:properties.voltageMismatch'))
   }
   return next
 }

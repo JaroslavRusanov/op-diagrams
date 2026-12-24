@@ -1,5 +1,6 @@
 import type { Dispatch, KeyboardEvent, PointerEvent, RefObject, SetStateAction } from 'react'
 import type { StoreApi } from 'zustand'
+import i18n from '../i18n'
 import { panCamera, type Camera } from './camera'
 import { wireTarget } from './connectionTarget'
 import type { DraftStore } from './draft'
@@ -52,7 +53,7 @@ export function useEditorGestures({ gesture, doc, draft, camera, setCamera, svgR
       const sourceDoc = next.tap ? attachTap(doc, next.tap) : doc
       const source = wireTarget(sourceDoc, { x: exact.x / GRID, y: exact.y / GRID }, Math.min(1, 7 / (camera.zoom * GRID)))
       if (source.kind !== 'port' || source.ref.deviceId !== next.from.deviceId || source.ref.portId !== next.from.portId) {
-        setError(source.kind === 'error' ? source.message : 'Выберите исходный вывод.')
+        setError(source.kind === 'error' ? source.message : i18n.t('errors:gestures.missingSourcePort'))
         return
       }
       svgRef.current?.focus({ preventScroll: true })
