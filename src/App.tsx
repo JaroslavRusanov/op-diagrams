@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { can, ROLES, type Role } from "./roles";
 import { useAppStore, useRole } from "./store";
 import "./App.css";
@@ -12,6 +13,8 @@ const Editor = lazy(() => import("./Editor"));
 type View = "scheme" | "editor" | "network";
 
 function App() {
+  const { t } = useTranslation("app");
+  const { t: tRole } = useTranslation("roles");
   const role = useRole();
   const setRole = useAppStore((state) => state.setRole);
   const [view, setView] = useState<View>(() => can(role, "createElement") ? "editor" : "scheme");
@@ -42,15 +45,15 @@ function App() {
   return (
     <div className="app">
       <header>
-        <h1>Оперативные схемы электроустановок</h1>
+        <h1>{t("header.title")}</h1>
         <p>
-          Учебный просмотр и моделирование положений аппаратов
+          {t("header.subtitle")}
         </p>
 
         <div
           className="role-switcher"
           role="group"
-          aria-label="Роль пользователя"
+          aria-label={t("roleSwitcher.label")}
         >
           {ROLES.map((item) => (
             <button
@@ -58,19 +61,19 @@ function App() {
               type="button"
               className={item.id === role ? "active" : ""}
               aria-pressed={item.id === role}
-              title={item.description}
+              title={tRole(item.descriptionKey)}
               onClick={() => handleRole(item.id)}
             >
-              {item.title}
+              {tRole(item.titleKey)}
             </button>
           ))}
         </div>
         <p className="role-current" aria-live="polite">
-          Роль: <strong>{activeRole.title}</strong> — {activeRole.description}
+          {t("roleSwitcher.current")} <strong>{tRole(activeRole.titleKey)}</strong> — {tRole(activeRole.descriptionKey)}
         </p>
       </header>
 
-      <nav className="view-tabs" role="tablist" aria-label="Разделы">
+      <nav className="view-tabs" role="tablist" aria-label={t("tabs.label")}>
         <button
           type="button"
           role="tab"
@@ -80,7 +83,7 @@ function App() {
           className={view === "network" ? "active" : ""}
           onClick={() => setView("network")}
         >
-          Сеть (прототип)
+          {t("tabs.network")}
         </button>
         <button
           type="button"
@@ -91,7 +94,7 @@ function App() {
           className={view === "scheme" ? "active" : ""}
           onClick={() => setView("scheme")}
         >
-          Схема
+          {t("tabs.scheme")}
         </button>
         {canEditStructure && (
           <button
@@ -103,7 +106,7 @@ function App() {
             className={view === "editor" ? "active" : ""}
             onClick={openEditor}
           >
-            Редактор
+            {t("tabs.editor")}
           </button>
         )}
       </nav>
@@ -131,7 +134,7 @@ function App() {
         >
           {editorLoaded ? (
             <Suspense
-              fallback={<p className="editor-loading">Загрузка редактора…</p>}
+              fallback={<p className="editor-loading">{t("editorFallback")}</p>}
             >
               <Editor draft={draft} active={canEditStructure && view === "editor"} />
             </Suspense>

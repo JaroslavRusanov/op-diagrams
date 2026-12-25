@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n/format";
 import { equipment, operational, transformers } from "./fixtures/small";
 import * as small from "./fixtures/small";
 import { largeNetwork } from "./fixtures/large";
@@ -8,11 +10,18 @@ import { clampZoom, fitZoom, zoomAround } from "./camera";
 import "./network.css";
 
 type Level = "overview" | "network" | "detail";
-const textPosition = { open: "разомкнут", closed: "замкнут", unknown: "неизвестно" };
+type PositionText = "open" | "closed" | "unknown";
 const color = (voltage: number) => voltage === 6 ? "#006600" : voltage === 10 ? "#6600cc" : "#7f7f7f";
 const smallNetwork: Network = { ...small, width: 840, height: 470 };
 
 function NetworkView() {
+  const { t } = useTranslation("network");
+  const { t: tCommon } = useTranslation("common");
+  const textPosition: Record<PositionText, string> = {
+    open: t("states.open"),
+    closed: t("states.closed"),
+    unknown: t("states.unknown"),
+  };
   const [level, setLevel] = useState<Level>("overview");
   const [size, setSize] = useState<"small" | "large">("small");
   const [mode, setMode] = useState<Mode>("normal");
@@ -105,56 +114,55 @@ function NetworkView() {
   };
 
   return <section className="network-prototype">
-    <h2>Синтетическая сеть — прототип просмотра</h2>
-    <p>Учебные данные, не для оперативных переключений. Структура и путь по линиям не подтверждают наличие напряжения.</p>
-    <label>Набор данных <select value={size} onChange={(event) => {
+    <h2>{t("title")}</h2>
+    <p>{t("intro")}</p>
+    <label>{t("dataset.label")} <select value={size} onChange={(event) => {
       setSize(event.target.value as "small" | "large");
       setSelectedLine(null); setSelectedFacility(null); setLevel("overview");
       setSearch(""); setSource("all"); setVoltage("all"); setZoom(1);
       scroll.current = { left: 0, top: 0 };
       pendingScroll.current = null;
-    }}><option value="small">Малый пример</option><option value="large">200 объектов</option></select></label>
+    }}><option value="small">{t("dataset.small")}</option><option value="large">{t("dataset.large")}</option></select></label>
     <div className="network-controls">
-      <div role="group" aria-label="Режим схемы">
-        <button aria-pressed={mode === "normal"} onClick={() => setMode("normal")}>Нормальная</button>
-        <button aria-pressed={mode === "operational"} onClick={() => setMode("operational")}>Оперативная</button>
+      <div role="group" aria-label={t("mode.groupLabel")}>
+        <button aria-pressed={mode === "normal"} onClick={() => setMode("normal")}>{t("mode.normal")}</button>
+        <button aria-pressed={mode === "operational"} onClick={() => setMode("operational")}>{t("mode.operational")}</button>
       </div>
-      <button onClick={() => setLevel("overview")} aria-pressed={level === "overview"}>Обзор</button>
-      <button onClick={() => setLevel("network")} aria-pressed={level === "network"}>Участок 6/10 кВ</button>
-      {level === "detail" && <button onClick={() => setLevel(detailReturn)}>Назад к {detailReturn === "network" ? "участку" : "обзору"}</button>}
-      {level === "network" && <button onClick={() => setLevel("overview")}>Назад к обзору</button>}
+      <button onClick={() => setLevel("overview")} aria-pressed={level === "overview"}>{t("controls.overview")}</button>
+      <button onClick={() => setLevel("network")} aria-pressed={level === "network"}>{t("controls.section", { classes: [6, 10].map(formatNumber).join("/"), unit: tCommon("units.kv") })}</button>
+      {level === "detail" && <button onClick={() => setLevel(detailReturn)}>{t(detailReturn === "network" ? "controls.backToSection" : "controls.backToOverview")}</button>}
+      {level === "network" && <button onClick={() => setLevel("overview")}>{t("controls.backToOverview")}</button>}
     </div>
-    <p>{mode === "normal" ? "Нормальные положения — синтетический черновик, не утверждён." :
-      `Подтверждённых отклонений: ${totals.deviations}; неизвестно: ${totals.unknown}. Данные не являются единым оперативным снимком.`}</p>
+    <p>{mode === "normal" ? t("summary.normal") : t("summary.operational", { deviations: totals.deviations, unknown: totals.unknown })}</p>
     <div className="network-controls">
-      <label>Поиск объекта <input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      <label>Класс <select value={voltage} onChange={(event) => setVoltage(event.target.value)}>
-        <option value="all">Все</option><option value="6">6 кВ</option><option value="10">10 кВ</option><option value="0.4">0,4 кВ</option>
+      <label>{t("filters.searchLabel")} <input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <label>{t("filters.voltageLabel")} <select value={voltage} onChange={(event) => setVoltage(event.target.value)}>
+        <option value="all">{t("filters.all")}</option><option value="6">{t("filters.voltageOption", { value: formatNumber(6), unit: tCommon("units.kv") })}</option><option value="10">{t("filters.voltageOption", { value: formatNumber(10), unit: tCommon("units.kv") })}</option><option value="0.4">{t("filters.voltageOption", { value: formatNumber(0.4), unit: tCommon("units.kv") })}</option>
       </select></label>
-      <label>Группировка по источнику <select value={source} onChange={(event) => setSource(event.target.value)}>
-        <option value="all">Все источники</option><option value="ps-a">ПС Северная</option><option value="ps-b">ПС Южная</option>
+      <label>{t("filters.sourceLabel")} <select value={source} onChange={(event) => setSource(event.target.value)}>
+        <option value="all">{t("filters.allSources")}</option><option value="ps-a">{t("filters.sourceNorth")}</option><option value="ps-b">{t("filters.sourceSouth")}</option>
       </select></label>
       {level !== "detail" && <>
-        <button aria-label="Уменьшить масштаб" onClick={() => zoomFromCenter(zoom / 1.25)}>−</button>
-        <span aria-label="Масштаб">{Math.round(zoom * 100)}%</span>
-        <button aria-label="Увеличить масштаб" onClick={() => zoomFromCenter(zoom * 1.25)}>+</button>
-        <button onClick={fit}>Вся схема</button>
+        <button aria-label={t("filters.zoomOut")} onClick={() => zoomFromCenter(zoom / 1.25)}>−</button>
+        <span aria-label={t("filters.zoomLabel")}>{t("filters.zoomPercent", { percent: formatNumber(Math.round(zoom * 100)), unit: tCommon("units.percent") })}</span>
+        <button aria-label={t("filters.zoomIn")} onClick={() => zoomFromCenter(zoom * 1.25)}>+</button>
+        <button onClick={fit}>{t("filters.fit")}</button>
       </>}
     </div>
     {search.trim() && level !== "detail" && <div className="network-results">
-      <span>Найдено: {matches.length}. Поиск выделяет объекты, не скрывая линии и их концы. </span>
-      {matches.length === 0 && <span>Проверьте запрос или измените фильтры. </span>}
+      <span>{t("results.found", { count: matches.length })} </span>
+      {matches.length === 0 && <span>{t("results.empty")} </span>}
       {matches.slice(0, 20).map((item) => <button key={item.id} onClick={() => {
         setSelectedFacility(item.id); setLevel("network");
         scroll.current = { left: Math.max(0, layout[item.id].x * zoom - 300), top: Math.max(0, layout[item.id].y * zoom - 150) };
         viewport.current?.scrollTo(scroll.current.left, scroll.current.top);
       }}>{item.name}</button>)}
-      {matches.length > 20 && <span> Показаны первые 20 результатов; уточните запрос.</span>}
+      {matches.length > 20 && <span>{" "}{t("results.limit")}</span>}
     </div>}
     {(source !== "all" || voltage !== "all") && level !== "detail" &&
-      <p>Фильтр скрывает объекты и линии с концами вне отбора; группировка не определяет фактическое питание.</p>}
+      <p>{t("filtersNote")}</p>}
     {level !== "detail" ? <>
-      <p>{level === "overview" ? "Условные блоки; группировка не означает фактическое питание. Выберите объект для перехода к участку." : "Выберите линию или объект. Пересечение линий не является соединением. В плотных местах трассы могут совпадать: уточняйте выбор по списку."} Для масштаба под указателем: Ctrl/⌘ + колесо.</p>
+      <p>{t(level === "overview" ? "legend.overview" : "legend.network")} {t("legend.zoom")}</p>
       <div className="network-scroll network-viewport" ref={viewport}
         onScroll={(event) => { scroll.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }}
         onPointerDown={(event) => {
@@ -168,67 +176,67 @@ function NetworkView() {
         onPointerUp={() => { drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}
         onLostPointerCapture={() => { drag.current = null; }}>
-        <svg role="img" aria-label={level === "overview" ? "Структурный обзор" : "Межобъектная схема"} viewBox={`0 0 ${network.width} ${network.height}`} style={{ width: `${network.width * zoom}px` }}>
+        <svg role="img" aria-label={t(level === "overview" ? "legend.overviewAria" : "legend.networkAria")} viewBox={`0 0 ${network.width} ${network.height}`} style={{ width: `${network.width * zoom}px` }}>
           {level === "network" && visibleLines.map((line) => {
-            return <g key={line.id} role="button" tabIndex={0} aria-label={`${line.name}, ${line.voltage} кВ`} onClick={() => setSelectedLine(line.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedLine(line.id); }}>
+            return <g key={line.id} role="button" tabIndex={0} aria-label={t("lineAria", { name: line.name, voltage: formatNumber(line.voltage), unit: tCommon("units.kv") })} onClick={() => setSelectedLine(line.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedLine(line.id); }}>
               <path d={paths[line.id]} fill="none" stroke="transparent" strokeWidth="18" />
               <path d={paths[line.id]} fill="none" stroke="white" strokeWidth={selectedLine === line.id ? 10 : 7} pointerEvents="none" />
               <path d={paths[line.id]} fill="none" stroke={color(line.voltage)} strokeWidth={selectedLine === line.id ? 6 : 3} strokeDasharray={line.id === "tie" ? "8 4" : undefined} pointerEvents="none" />
             </g>;
           })}
-          {visible.map((item) => <g key={item.id} role="button" tabIndex={0} aria-label={`${item.name}: ${level === "overview" ? "открыть участок" : "выбрать объект"}`}
+          {visible.map((item) => <g key={item.id} role="button" tabIndex={0} aria-label={t("facilityAria", { name: item.name, action: t(level === "overview" ? "actions.openSection" : "actions.selectObject") })}
             onClick={() => { setSelectedFacility(item.id); if (level === "overview") setLevel("network"); else goDetail(item.id); }}
             onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setSelectedFacility(item.id); if (level === "overview") setLevel("network"); else goDetail(item.id); } }}>
             <rect x={layout[item.id].x - 55} y={layout[item.id].y - 25} width="110" height="50" rx="4" fill={matchIds.has(item.id) ? "#fef3c7" : "white"} stroke={selectedFacility === item.id ? "#2563eb" : "#334155"} strokeWidth="2" />
             <text x={layout[item.id].x} y={layout[item.id].y - 3} textAnchor="middle">{item.name.split(" 110")[0]}</text>
-            <text x={layout[item.id].x} y={layout[item.id].y + 15} textAnchor="middle">{item.voltages.join(" / ")} кВ</text>
+            <text x={layout[item.id].x} y={layout[item.id].y + 15} textAnchor="middle">{t("facilityVoltage", { voltages: item.voltages.map(formatNumber).join(" / "), unit: tCommon("units.kv") })}</text>
           </g>)}
         </svg>
       </div>
       {level === "network" && <div className="network-selection">
-        <h3>Линии и концы</h3>
-        <p>Выберите линию на схеме или в списке: параллельные линии имеют разные ID.</p>
+        <h3>{t("selection.title")}</h3>
+        <p>{t("selection.hint")}</p>
         <div className="network-line-list">{visibleLines.map((line) =>
           <button key={line.id} aria-pressed={selectedLine === line.id} onClick={() => setSelectedLine(line.id)}>{line.name} ({line.id})</button>)}
         </div>
-        {selected && <div><h4>{selected.name} · {selected.id} · {selected.voltage} кВ</h4>
+        {selected && <div><h4>{t("selection.selectedLine", { name: selected.name, id: selected.id, voltage: formatNumber(selected.voltage), unit: tCommon("units.kv") })}</h4>
           {!visibleLines.some((line) => line.id === selected.id) &&
-            <p role="status">Выбранная линия скрыта фильтром: измените класс напряжения или группировку по источнику. Выбор сохранён.</p>}
+            <p role="status">{t("selection.hiddenByFilter")}</p>}
           {selected.ends.map((id) => {
             const port = portById.get(id)!;
             const facility = facilityById.get(port.facilityId)!;
-            return <p key={id}><button onClick={() => chooseEndpoint(id)}>{facility.name} — {port.name} ({id})</button>
-              {port.equipmentId && <> — {textPosition[position(port.facilityId, port.equipmentId, mode)]}
+            return <p key={id}><button onClick={() => chooseEndpoint(id)}>{t("selection.endpoint", { facility: facility.name, port: port.name, id })}</button>
+              {port.equipmentId && <>{t("selection.endpointState", { position: textPosition[position(port.facilityId, port.equipmentId, mode)] })}
                 {mode === "operational" && operational[`${port.facilityId}/${port.equipmentId}`]?.quality === "confirmed" &&
-                  ` · ${operational[`${port.facilityId}/${port.equipmentId}`].source}, ${operational[`${port.facilityId}/${port.equipmentId}`].observedAt}`}</>}
-              {!facility.detail && " · детальный лист отсутствует"}</p>;
+                  t("selection.endpointOperational", { source: operational[`${port.facilityId}/${port.equipmentId}`].source, observedAt: operational[`${port.facilityId}/${port.equipmentId}`].observedAt })}</>}
+              {!facility.detail && t("selection.noDetail")}</p>;
           })}
         </div>}
       </div>}
     </> : detail && <>
-      <h3>Лист {detail.name} · синтетический черновик</h3>
-      <p>Условная иллюстрация, не документ для выдачи по ГОСТ. Аппараты показаны условными блоками; положение указано текстом. Положения не подтверждают наличие напряжения.</p>
+      <h3>{t("detail.title", { name: detail.name })}</h3>
+      <p>{t("detail.intro")}</p>
       <div className="network-scroll">
-        <svg role="img" aria-label="Учебный лист РТП-1" viewBox="0 0 840 420" style={{ width: "100%" }}>
+        <svg role="img" aria-label={t("detail.svgAria")} viewBox="0 0 840 420" style={{ width: "100%" }}>
           <rect x="100" y="95" width="600" height="8" fill="#6600cc" />
-          <text x="100" y="80">Секция 10 кВ</text>
+          <text x="100" y="80">{t("detail.section10", { voltage: formatNumber(10), unit: tCommon("units.kv") })}</text>
           <path d="M 400 103 V 170" stroke="#6600cc" fill="none" strokeWidth="2" />
           <circle cx="400" cy="195" r="25" fill="none" stroke="#6600cc" strokeWidth="2" />
           <circle cx="400" cy="225" r="25" fill="none" stroke="#7f7f7f" strokeWidth="2" />
           <path d="M 400 250 V 310" stroke="#7f7f7f" fill="none" strokeWidth="2" />
           <rect x="250" y="310" width="300" height="8" fill="#7f7f7f" />
-          <text x="440" y="215">{transformers[0].name} · {transformers[0].powerKva} кВА</text><text x="560" y="320">Секция 0,4 кВ</text>
+          <text x="440" y="215">{t("detail.transformer", { name: transformers[0].name, power: formatNumber(transformers[0].powerKva), unit: tCommon("units.kva") })}</text><text x="560" y="320">{t("detail.section04", { voltage: formatNumber(0.4), unit: tCommon("units.kv") })}</text>
           {equipment.map((item, index) => <g key={item.id}>
             <path d={`M ${180 + index * 90} 103 V 155`} stroke="#6600cc" strokeWidth="2" />
             <rect x={170 + index * 90} y="155" width="20" height="20" fill="white" stroke="#6600cc" strokeWidth="2" />
-            <text x={125 + index * 220} y={215 + index * 25}>{item.name}: {textPosition[position(item.facilityId, item.id, mode)]}</text>
+            <text x={125 + index * 220} y={215 + index * 25}>{t("detail.equipmentState", { name: item.name, position: textPosition[position(item.facilityId, item.id, mode)] })}</text>
           </g>)}
         </svg>
       </div>
-      <h4>Внешние присоединения</h4>
+      <h4>{t("detail.externalTitle")}</h4>
       {endpoints.filter((port) => port.facilityId === detail.id).map((port) => {
         const line = lines.find((item) => item.ends.includes(port.id));
-        return line && <p key={port.id}><button onClick={() => { setSelectedLine(line.id); setLevel("network"); }}>{port.name} ({port.id}) → {line.name} ({line.id})</button></p>;
+        return line && <p key={port.id}><button onClick={() => { setSelectedLine(line.id); setLevel("network"); }}>{t("detail.externalEndpoint", { port: port.name, portId: port.id, line: line.name, lineId: line.id })}</button></p>;
       })}
     </>}
   </section>;

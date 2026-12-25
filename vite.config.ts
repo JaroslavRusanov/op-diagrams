@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin } from 'vitest/config'
 
 export function guardOrigins(req: { url?: string }, res: { statusCode: number; end: () => void }, next: () => void) {
   try {
@@ -28,4 +28,5 @@ function protectOrigins(): Plugin {
 export default defineConfig({
   plugins: [protectOrigins(), react()],
   server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/origins/**'] } },
+  test: { setupFiles: ['./src/i18n/setup.ts'] },
 })

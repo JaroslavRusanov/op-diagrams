@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import i18n from '../i18n'
 import { fitCamera, initialCamera, zoomCamera, type Camera, type Size } from './camera'
 import { GRID } from './glyphGeometry'
 import type { Point } from './model'
@@ -57,7 +58,7 @@ export function useEditorCamera(active: boolean, wheelBlocked: () => boolean, em
     try {
       const bbox = contentRef.current?.getBBox()
       if (bbox) setCamera(fitCamera({ x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height }, size))
-    } catch { setError('Не удалось определить границы схемы.') }
+    } catch { setError(i18n.t('errors:camera.boundsFailed')) }
   }
   return { camera, setCamera, size, svgRef, contentRef, screenPoint, gridPoint, zoomCenter, fit }
 }

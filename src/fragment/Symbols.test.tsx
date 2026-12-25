@@ -6,7 +6,7 @@ import { symbols } from './symbolCatalog'
 describe('symbol catalogue', () => {
   it('contains 48 distinct, renderable entries', () => {
     expect(symbols).toHaveLength(48)
-    expect(new Set(symbols.map(({ name }) => name)).size).toBe(48)
+    expect(new Set(symbols.map(({ nameKey }) => nameKey)).size).toBe(48)
     expect(new Set(symbols.map(({ Component }) => Component)).size).toBe(48)
     for (const { Component } of symbols) {
       expect(renderToStaticMarkup(<svg><Component /></svg>)).toContain('<g')

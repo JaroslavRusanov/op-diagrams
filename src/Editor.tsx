@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
@@ -27,6 +28,7 @@ import { useGestureState } from './editor/useGestureState'
 import { useEditorGestures } from './editor/useEditorGestures'
 
 function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
+  const { t } = useTranslation('editor')
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
   const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -74,14 +76,14 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     if (!exact) return
     const nearby = hitSegments(doc, { x: exact.x / GRID, y: exact.y / GRID }, 7 / (camera.zoom * GRID))
     if (nearby.length > 1 && !nearby.some(item => item.id === selectedConnectionId)) {
-      setError('Рядом несколько линий: выберите нужную в списке.'); return
+      setError(t('workspace.nearbyLines')); return
     }
     const chosen = nearby.length > 1 ? nearby.find(item => item.id === selectedConnectionId) : nearby[0]
     if (!chosen) return
     setSelectedId(null)
     setSelectedIds([])
     if (selectedConnectionId !== chosen.id) { setSelectedConnectionId(chosen.id); setError(''); return }
-    if (chosen.ambiguous) { setError('Рядом несколько сегментов: выберите точку дальше от излома.'); return }
+    if (chosen.ambiguous) { setError(t('workspace.nearbySegments')); return }
     const start = gridPoint(event.clientX, event.clientY)
     if (start) startDrag(event, { kind: 'segment', id: chosen.id, start, points: chosen.points, index: chosen.index })
   }
@@ -159,7 +161,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       const point = gridPoint(event.clientX, event.clientY)
       if (isPaletteSelection(selection) && point) { add(selection, point); setPlacement(null) }
     } catch {
-      setError('Не удалось добавить элемент из палитры.')
+      setError(t('workspace.paletteDropError'))
     }
   }
   const importFile = async (file: File) => {
@@ -167,12 +169,12 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     try {
       const next = await readFile(file)
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
-      if (draft.getState().dirty && !window.confirm('Заменить текущий черновик открываемой схемой?')) return
+      if (draft.getState().dirty && !window.confirm(t('workspace.confirmImport'))) return
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       cancelGesture()
       draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
     } catch (reason) {
-      setError(reason instanceof SyntaxError ? 'Файл не является корректным JSON.' : reason instanceof Error ? reason.message : 'Не удалось прочитать JSON.')
+      setError(reason instanceof SyntaxError ? t('workspace.invalidJson') : reason instanceof Error ? reason.message : t('workspace.readJsonError'))
     }
   }
   const selectMode = () => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null) }
@@ -185,7 +187,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null)
   }
   const reset = () => {
-    if (!window.confirm('Сбросить черновик и историю правок? Это действие нельзя отменить.')) return
+    if (!window.confirm(t('workspace.confirmReset'))) return
     if (!draft.getState().reset()) return
     cancelGesture()
     setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
@@ -261,7 +263,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
             return <rect x={rect.left * GRID} y={rect.top * GRID} width={(rect.right - rect.left) * GRID} height={(rect.bottom - rect.top) * GRID}
               fill={color} fillOpacity="0.16" stroke={color} strokeWidth={1.5 / camera.zoom} strokeDasharray={`${5 / camera.zoom} ${3 / camera.zoom}`} pointerEvents="none" />
           })()}
-          {placement && hover && <g opacity="0.5" pointerEvents="none" aria-label="Предпросмотр размещения">
+          {placement && hover && <g opacity="0.5" pointerEvents="none" aria-label={t('workspace.placementPreview')}>
             <DeviceGlyph device={paletteDevice(placement, hover, 'placement-preview')} />
           </g>}
         </EditorCanvas>
@@ -271,16 +273,16 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           onDelete={() => { setSelectedId(null); setPropertiesId(null); setPending(null) }} />}
       </div>
       <div className="toolbar">
-        {doc.connections.length > 0 && <label>Выбранная линия <select value={selectedConnectionId ?? ''} onChange={event => {
+        {doc.connections.length > 0 && <label>{t('workspace.selectedLine')} <select value={selectedConnectionId ?? ''} onChange={event => {
           setSelectedConnectionId(event.target.value || null); setSelectedId(null); setSelectedIds([]); setError('')
         }}>
-          <option value="">Не выбрана</option>
+          <option value="">{t('workspace.noLine')}</option>
           {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
         </select></label>}
         {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
           setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))
           setSelectedConnectionId(null)
-        }}>Удалить линию</button>}
+        }}>{t('workspace.deleteLine')}</button>}
       </div>
       <EditorMessages status={status} validationError={validationError} discardInvalid={() => draft.getState().discardInvalid()}
         placement={!!placement} mode={mode} pending={pending} previewing={!!previewFrom && !!hoverExact}

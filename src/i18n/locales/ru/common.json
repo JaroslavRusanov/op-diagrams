@@ -1,0 +1,23 @@
+{
+  "document": {
+    "defaultName": "Новая схема"
+  },
+  "units": {
+    "kv": "кВ",
+    "kva": "кВА",
+    "mva": "МВА",
+    "ampere": "А",
+    "percent": "%"
+  },
+  "devices": {
+    "state": {
+      "open": "откл",
+      "closed": "вкл"
+    },
+    "breakerType": {
+      "vacuum": "ВАК",
+      "air": "ВОЗД",
+      "sf6": "ЭГ"
+    }
+  }
+}

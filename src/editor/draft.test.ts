@@ -13,6 +13,15 @@ function memoryStorage(initial?: string) {
 }
 
 describe('editor draft', () => {
+  it('uses the localized default only for a new document and keeps names from data', () => {
+    const fresh = createDraftStore(() => memoryStorage())
+    expect(fresh.getState().doc.name).toBe('Новая схема')
+    const imported = parseDocument({ ...emptyDocument(), name: 'Импортированная схема' })
+    expect(imported.name).toBe('Импортированная схема')
+    const restored = createDraftStore(() => memoryStorage(JSON.stringify({ ...emptyDocument(), name: 'Сохранённая схема' })))
+    expect(restored.getState().doc.name).toBe('Сохранённая схема')
+  })
+
   it('resets the saved draft and history without restoring it on reload', () => {
     const storage = memoryStorage()
     const store = createDraftStore(() => storage)

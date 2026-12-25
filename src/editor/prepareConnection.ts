@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import { connectionIssue, nearbyPorts, withPreviewTaps } from './connectionTarget'
 import { resolvePort, type Document, type Point, type PortRef } from './model'
 
@@ -20,16 +21,16 @@ export function prepareConnection(
   if (from && sourceTap) nextDoc = attachTap(nextDoc, sourceTap)
   if (tap) nextDoc = attachTap(nextDoc, tap)
   const atPointer = nearbyPorts(withPreviewTaps(nextDoc, pointer, radius), pointer, radius)
-  if (atPointer.length > 1) return { kind: 'error', message: 'Рядом несколько выводов: разнесите их и выберите нужный.' }
+  if (atPointer.length > 1) return { kind: 'error', message: i18n.t('errors:connection.nearbyPorts') }
   if (atPointer.length !== 1 || atPointer[0].deviceId !== endpoint.deviceId || atPointer[0].portId !== endpoint.portId)
-    return { kind: 'error', message: 'Вывод не найден под указателем.' }
+    return { kind: 'error', message: i18n.t('errors:connection.portNotFoundUnderPointer') }
   const occupied = nextDoc.connections.some(c => [c.from, c.to].some(p => p.deviceId === endpoint.deviceId && p.portId === endpoint.portId))
-  if (occupied) return { kind: 'error', message: 'Этот вывод уже подключён.' }
-  if (!resolvePort(nextDoc, endpoint)) return { kind: 'error', message: 'Вывод не найден.' }
+  if (occupied) return { kind: 'error', message: i18n.t('errors:connection.alreadyConnected') }
+  if (!resolvePort(nextDoc, endpoint)) return { kind: 'error', message: i18n.t('errors:connection.portNotFound') }
   if (!from) return { kind: 'pending' }
   if (nextDoc.connections.some(c => [c.from, c.to].some(p => p.deviceId === from.deviceId && p.portId === from.portId)))
-    return { kind: 'error', message: 'Исходный вывод уже подключён.' }
-  if (from.deviceId === endpoint.deviceId) return { kind: 'error', message: 'Выберите вывод другого элемента.' }
+    return { kind: 'error', message: i18n.t('errors:connection.sourceAlreadyConnected') }
+  if (from.deviceId === endpoint.deviceId) return { kind: 'error', message: i18n.t('errors:connection.sameDevice') }
   const issue = connectionIssue(nextDoc, from, endpoint)
   if (issue) return { kind: 'error', message: issue }
   return { kind: 'ready', doc: {

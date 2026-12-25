@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createStore } from 'zustand/vanilla'
 import { createDraftStore, DRAFT_KEY } from './draft'
-import { emptyDocument } from './model'
+import { emptyDocument, parseDocument } from './model'
 import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
@@ -45,6 +45,23 @@ describe('read-only scheme preview', () => {
     const operational = createOperationalStore(draft, () => 'user')
     const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
     expect(html).toContain('1,25 МВА')
+  })
+
+  it('renders fractional transformer power without rounding or changing the JSON data', () => {
+    const doc = { ...emptyDocument(), schemaVersion: '1.4', devices: [{
+      id: 'tr', name: 'Т1', kind: 'transformer', voltageKv: 10,
+      position: { x: 2, y: 3 }, powerKva: 630.1234,
+    }] }
+    const draft = createDraftStore(() => ({
+      getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {},
+    }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('630,1234 кВА')
+    expect(doc.devices[0]).toMatchObject({ powerKva: 630.1234 })
+    const stored = JSON.parse(JSON.stringify(doc)) as unknown
+    expect(parseDocument(stored)).toEqual(doc)
+    expect((stored as typeof doc).devices[0]).toMatchObject({ powerKva: 630.1234 })
   })
 
   it('keeps multiline transformer names separate from power and within the preview', () => {

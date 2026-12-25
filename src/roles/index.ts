@@ -56,26 +56,26 @@ export function can(role: Role, action: Action): boolean {
 
 export interface RoleInfo {
   id: Role
-  title: string
-  description: string
+  titleKey: `${Role}.title`
+  descriptionKey: `${Role}.description`
 }
 
 /** Роли в порядке отображения в интерфейсе. */
 export const ROLES: readonly RoleInfo[] = [
   {
     id: 'editor',
-    title: 'Редактор',
-    description: 'Структура схемы: элементы, связи, номиналы, подписи',
+    titleKey: 'editor.title',
+    descriptionKey: 'editor.description',
   },
   {
     id: 'dispatch',
-    title: 'Диспетчер',
-    description: 'Положение аппаратов, заземления, АВР, заметки',
+    titleKey: 'dispatch.title',
+    descriptionKey: 'dispatch.description',
   },
   {
     id: 'user',
-    title: 'Пользователь',
-    description: 'Только просмотр схемы',
+    titleKey: 'user.title',
+    descriptionKey: 'user.description',
   },
 ]
 

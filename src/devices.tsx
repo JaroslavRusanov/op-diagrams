@@ -1,4 +1,5 @@
 import { Circle, Line, Rect, Text } from 'react-konva'
+import { useTranslation } from 'react-i18next'
 import type { BreakerDevice, BusbarDevice, Device, SwitchDevice } from './types'
 
 // Цвета для состояний: зелёный — разомкнут, красный — замкнут
@@ -7,11 +8,11 @@ const CLOSED_COLOR = '#dc2626'
 
 const breakerPalette: Record<
   BreakerDevice['breakerType'],
-  { body: string; stroke: string; label: string }
+  { body: string; stroke: string; labelKey: 'devices.breakerType.vacuum' | 'devices.breakerType.air' | 'devices.breakerType.sf6' }
 > = {
-  vacuum: { body: '#f59e0b', stroke: '#b45309', label: 'ВАК' },
-  air: { body: '#10b981', stroke: '#047857', label: 'ВОЗД' },
-  sf6: { body: '#8b5cf6', stroke: '#6d28d9', label: 'ЭГ' },
+  vacuum: { body: '#f59e0b', stroke: '#b45309', labelKey: 'devices.breakerType.vacuum' },
+  air: { body: '#10b981', stroke: '#047857', labelKey: 'devices.breakerType.air' },
+  sf6: { body: '#8b5cf6', stroke: '#6d28d9', labelKey: 'devices.breakerType.sf6' },
 }
 
 /** Отрисовка устройства в локальных координатах (0,0). Позиция задаётся Group-обёрткой. */
@@ -43,6 +44,7 @@ function BusbarShape({ device }: { device: BusbarDevice }) {
 }
 
 function SwitchShape({ device }: { device: SwitchDevice }) {
+  const { t } = useTranslation('common')
   const { width, height, open } = device
   const leftX = 6
   const rightX = width - 6
@@ -74,7 +76,7 @@ function SwitchShape({ device }: { device: SwitchDevice }) {
         y={height + 2}
         width={width}
         align="center"
-        text={open ? 'откл' : 'вкл'}
+        text={t(open ? 'devices.state.open' : 'devices.state.closed')}
         fontSize={10}
         fill="#64748b"
       />
@@ -83,6 +85,7 @@ function SwitchShape({ device }: { device: SwitchDevice }) {
 }
 
 function BreakerShape({ device }: { device: BreakerDevice }) {
+  const { t } = useTranslation('common')
   const { width, height, open, breakerType } = device
   const palette = breakerPalette[breakerType]
   const cx = width / 2
@@ -132,7 +135,7 @@ function BreakerShape({ device }: { device: BreakerDevice }) {
         y={height - 20}
         width={width}
         align="center"
-        text={palette.label}
+        text={t(palette.labelKey)}
         fontSize={10}
         fill="#ffffff"
       />

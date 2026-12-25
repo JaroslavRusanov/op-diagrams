@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import { portPosition, portVoltage } from './model'
 import type { Device, Document, PortRef } from './model'
 
@@ -29,14 +30,14 @@ export function findSnap(doc: Document, movedId: string, selectedPort?: string):
     }
   }
   if (!candidates.length) return { kind: 'none' }
-  if (candidates.length !== 1) return { kind: 'blocked', message: 'Рядом несколько выводов: выберите пару вручную.' }
+  if (candidates.length !== 1) return { kind: 'blocked', message: i18n.t('errors:snap.ambiguousCandidates') }
   const candidate = candidates[0]
   const occupied = (ref: PortRef) => doc.connections.some(c =>
     [c.from, c.to].some(p => p.deviceId === ref.deviceId && p.portId === ref.portId))
-  if (occupied(candidate.from) || occupied(candidate.to)) return { kind: 'blocked', message: 'Вывод уже подключён.' }
+  if (occupied(candidate.from) || occupied(candidate.to)) return { kind: 'blocked', message: i18n.t('errors:snap.portOccupied') }
   const voltage = portVoltage(doc, candidate.from)
   if (voltage === null || voltage !== portVoltage(doc, candidate.to)) {
-    return { kind: 'blocked', message: 'Напряжения выводов не совпадают.' }
+    return { kind: 'blocked', message: i18n.t('errors:snap.voltageMismatch') }
   }
   const shifted = { ...moved, position: { x: moved.position.x + candidate.dx, y: moved.position.y + candidate.dy } }
   let coincident = 0
@@ -50,7 +51,7 @@ export function findSnap(doc: Document, movedId: string, selectedPort?: string):
       }
     }
   }
-  if (coincident !== 1) return { kind: 'blocked', message: 'После привязки совпадут несколько выводов: выберите расположение вручную.' }
+  if (coincident !== 1) return { kind: 'blocked', message: i18n.t('errors:snap.coincidentPorts') }
   return candidate
 }
 
