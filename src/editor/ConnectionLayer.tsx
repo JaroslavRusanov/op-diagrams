@@ -1,6 +1,6 @@
 import type { PointerEvent } from 'react'
 import { GRID } from './glyphGeometry'
-import { portVoltage, type Document } from './model'
+import { isPowerLineConnection, portVoltage, type Document } from './model'
 import { connectionRoute } from './connectionRouting'
 import { voltageColor } from './voltage'
 
@@ -17,7 +17,7 @@ export function ConnectionLayer({ doc, paths, selectedId, zoom, onSegmentPointer
     const points = connectionRoute(doc, connection).points
     if (points.length < 2) return null
     const color = selectedId === connection.id ? '#2563eb' : voltageColor(portVoltage(doc, connection.from))
-    const width = selectedId === connection.id ? 4 : 2
+    const width = (isPowerLineConnection(doc, connection) ? 4 : 2) + (selectedId === connection.id ? 2 : 0)
     return <g key={connection.id}>
       {paths.has(connection.id)
         ? <path d={paths.get(connection.id)} fill="none" stroke={color} strokeWidth={width} pointerEvents="none" />

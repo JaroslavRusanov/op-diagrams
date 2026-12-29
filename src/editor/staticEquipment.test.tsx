@@ -23,9 +23,9 @@ describe('static primary equipment', () => {
     expect(() => parseDocument({ ...doc, devices: [{ ...device, normalPosition: 'closed' }] })).toThrow()
     expect(portVoltage(doc, { deviceId: kind, portId: 'top' })).toBe(10)
     expect(resolvePort(doc, { deviceId: kind, portId: 'top' })).toEqual({ x: 2, y: 3 })
-    expect(devicePortIds(device)).toEqual(kind === 'currentTransformer' ? ['top', 'bottom'] : ['top'])
+    expect(devicePortIds(device)).toEqual(kind === 'currentTransformer' || kind === 'lineTermination' ? ['top', 'bottom'] : ['top'])
     expect(resolvePort(doc, { deviceId: kind, portId: 'bottom' }))
-      .toEqual(kind === 'currentTransformer' ? { x: 2, y: 5.1 } : null)
+      .toEqual(kind === 'currentTransformer' ? { x: 2, y: 5.1 } : kind === 'lineTermination' ? { x: 2, y: 9.7 } : null)
   })
 
   it('renders the current transformer with two side strokes and ports at its top and bottom', () => {

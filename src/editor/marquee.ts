@@ -10,6 +10,7 @@ export function deviceBounds(device: Device) {
   const { x, y } = device.position
   if (device.kind === 'busbar') return { left: x, right: x + device.length, top: y - 0.6, bottom: y + 0.6 }
   if (device.kind === 'earthingSwitch') return { left: x - 3, right: x + 2.5, top: y - 1, bottom: y + 10 }
+  if (device.kind === 'lineTermination') return { left: x - 2.5, right: x + 2.5, top: y, bottom: y + 6.7 }
   if (device.kind === 'currentTransformer') {
     const radius = CURRENT_TRANSFORMER_RADIUS / GRID
     return { left: x - radius, right: x + 17.25 / GRID, top: y, bottom: y + 2 * radius }

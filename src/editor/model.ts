@@ -30,12 +30,18 @@ export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | 
 
 export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: i18n.t('common:document.defaultName'), devices: [], connections: [] })
 
+export function isPowerLineConnection(doc: Pick<Document, 'devices'>, connection: Pick<Connection, 'from' | 'to'>): boolean {
+  const from = doc.devices.find(item => item.id === connection.from.deviceId)
+  const to = doc.devices.find(item => item.id === connection.to.deviceId)
+  return from?.kind === 'lineTermination' && to?.kind === 'lineTermination'
+}
+
 export function connectionName(doc: Pick<Document, 'devices'>, connection: Pick<Connection, 'from' | 'to'>): string {
-  const label = (ref: PortRef) => {
-    const device = doc.devices.find(item => item.id === ref.deviceId)
-    return device?.name.trim() ? device.name : ref.deviceId
-  }
-  return `${label(connection.from)} --> ${label(connection.to)}`
+  const from = doc.devices.find(item => item.id === connection.from.deviceId)
+  const to = doc.devices.find(item => item.id === connection.to.deviceId)
+  const label = (device: Device | undefined, ref: PortRef) => device?.name.trim() ? device.name : ref.deviceId
+  const prefix = isPowerLineConnection(doc, connection) ? 'ЛЭП ' : ''
+  return `${prefix}${label(from, connection.from)} --> ${label(to, connection.to)}`
 }
 
 export function withConnectionNames(doc: Document): Document {
@@ -50,8 +56,7 @@ export function isSwitch(device: Device): device is Extract<Device, { normalPosi
 
 export function devicePortIds(device: Device): string[] {
   if (device.kind === 'busbar') return device.taps.map(tap => tap.id)
-  return device.kind === 'earthingSwitch' ? ['top', 'bottom'] : device.kind === 'surgeArrester' ||
-    device.kind === 'voltageTransformer' || device.kind === 'lineTermination' ? ['top'] : ['top', 'bottom']
+  return device.kind === 'surgeArrester' || device.kind === 'voltageTransformer' ? ['top'] : ['top', 'bottom']
 }
 
 export function withTransformerVoltages(doc: Document): Document {
@@ -83,6 +88,7 @@ export function portPosition(device: Device, portId: string): Point | null {
   if (!devicePortIds(device).includes(portId)) return null
   if (device.kind === 'earthingSwitch') return { x: device.position.x - 3, y: device.position.y + (portId === 'top' ? -1 : 1) }
   if (device.kind === 'currentTransformer') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? 2 * CURRENT_TRANSFORMER_RADIUS / GRID : 0) }
+  if (device.kind === 'lineTermination') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? 6.7 : 0) }
   return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? (device.kind === 'transformer' ? 20 : 10) : 0) }
 }
 
@@ -191,7 +197,7 @@ export function parseDocument(value: unknown): Document {
   const doc: Document = { schemaVersion: modern ? value.schemaVersion as Document['schemaVersion'] : devices.some(device => device.kind === 'transformer') ? '1.4' : value.schemaVersion as Document['schemaVersion'], id: value.id, name: value.name, devices, connections: [] }
   const usedPorts = new Set<string>()
   for (const item of value.connections) {
-    if (!object(item) || !only(item, value.schemaVersion === '1.7' ? ['id', 'name', 'from', 'to', 'route'] : ['id', 'from', 'to', 'route']) || (value.schemaVersion === '1.7' && (typeof item.name !== 'string' || item.name.length > 405)) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
+    if (!object(item) || !only(item, value.schemaVersion === '1.7' ? ['id', 'name', 'from', 'to', 'route'] : ['id', 'from', 'to', 'route']) || (value.schemaVersion === '1.7' && (typeof item.name !== 'string' || item.name.length > 409)) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
         !only(item.from, ['deviceId', 'portId']) || !only(item.to, ['deviceId', 'portId']) || !object(item.route)) return fail()
     ids.add(item.id)
     const start = resolvePort(doc, item.from), end = resolvePort(doc, item.to)

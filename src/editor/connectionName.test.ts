@@ -59,4 +59,35 @@ describe('connection names', () => {
       expect(parseDocument(result.doc).connections[1].name).toBe('b --> Кабель')
     }
   })
+
+  it('prefixes a connection between two line terminations and updates it after renaming', async () => {
+    const doc: Document = { ...emptyDocument(), schemaVersion: '1.6', devices: [
+      { id: 'a', name: 'Муфта 1', kind: 'lineTermination', lineType: 'cable', voltageKv: 10, position: { x: 0, y: 0 } },
+      { id: 'b', name: '', kind: 'lineTermination', lineType: 'cable', voltageKv: 10, position: { x: 30, y: 0 } },
+    ], connections: [] }
+    const from = { deviceId: 'a', portId: 'bottom' }, to = { deviceId: 'b', portId: 'bottom' }
+    const result = prepareConnection(doc, to, null, { x: 30, y: 6.7 }, 0.1, from, null, () => 'wire')
+    expect(result.kind).toBe('ready')
+    if (result.kind !== 'ready') return
+    const store = createDraftStore(() => ({ getItem: () => null, setItem: () => {}, removeItem: () => {} }))
+    store.getState().update(result.doc)
+    expect(store.getState().doc.connections[0].name).toBe('ЛЭП Муфта 1 --> b')
+    store.getState().update(value => ({ ...value, devices: value.devices.map(device =>
+      device.id === 'b' ? { ...device, name: 'Муфта 2' } : device) }))
+    expect(store.getState().doc.connections[0].name).toBe('ЛЭП Муфта 1 --> Муфта 2')
+    const exported = JSON.parse(await fileBlob(store.getState().doc).text())
+    expect(parseDocument(exported).connections[0]).toMatchObject({ name: 'ЛЭП Муфта 1 --> Муфта 2', from, to })
+  })
+
+  it('accepts the longest derived line name and does not prefix a connection to another device', () => {
+    const from = { deviceId: 'a', portId: 'bottom' }, to = { deviceId: 'b', portId: 'top' }
+    const doc: Document = { ...emptyDocument(), schemaVersion: '1.7', devices: [
+      { id: 'a', name: 'А'.repeat(200), kind: 'lineTermination', lineType: 'cable', voltageKv: 10, position: { x: 0, y: 0 } },
+      { id: 'b', name: 'Б'.repeat(200), kind: 'lineTermination', lineType: 'overhead', voltageKv: 10, position: { x: 30, y: 0 } },
+    ], connections: [] }
+    const name = connectionName(doc, { from, to })
+    expect(name).toHaveLength(409)
+    expect(parseDocument({ ...doc, connections: [{ id: 'wire', name, from, to, route: { mode: 'auto' } }] }).connections[0].name).toBe(name)
+    expect(connectionName(legacy, legacy.connections[0])).not.toMatch(/^ЛЭП /)
+  })
 })

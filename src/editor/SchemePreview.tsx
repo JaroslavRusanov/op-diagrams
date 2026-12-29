@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { StoreApi } from 'zustand'
 import { DeviceGlyph } from './DeviceGlyph'
 import { GRID, labelPosition } from './glyphGeometry'
-import { portVoltage } from './model'
+import { isPowerLineConnection, portVoltage } from './model'
 import { connectionRoute } from './connectionRouting'
 import type { DraftStore } from './draft'
 import type { Role } from '../roles'
@@ -64,9 +64,10 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
             const route = connectionRoute(doc, connection)
             if (route.points.length < 2) return null
             const points = route.points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
+            const width = isPowerLineConnection(doc, connection) ? 4 : 2
             return jumps.paths.has(connection.id)
-              ? <path key={connection.id} d={jumps.paths.get(connection.id)} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
-              : <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
+              ? <path key={connection.id} d={jumps.paths.get(connection.id)} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth={width} />
+              : <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth={width} />
           })}
           {doc.devices.map(device => {
             const label = labelPosition(device)
