@@ -16,6 +16,7 @@ import { lineJumps } from './lineJumps'
 import { findCrossings } from './crossings'
 import { LabelLines } from './LabelLines'
 import { labelLines, LABEL_LINE_HEIGHT } from './labelText'
+import { tapNumberLayout } from './tapNumberLayout'
 
 export default function SchemePreview({ draft, operational, role }: { draft: StoreApi<DraftStore>; operational: ReturnType<typeof createOperationalStore>; role: Role }) {
   const { t } = useTranslation('preview')
@@ -43,6 +44,15 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
   })
   for (const connection of doc.connections) {
     coordinates.push(...connectionRoute(doc, connection).points.map(p => ({ x: p.x * GRID, y: p.y * GRID })))
+  }
+  for (const device of doc.devices) {
+    if (device.kind !== 'busbar') continue
+    const positions = tapNumberLayout(device)
+    for (const tap of device.taps) {
+      const position = positions.get(tap.id)
+      if (!position || !tap.number) continue
+      coordinates.push({ x: position.x + tap.number.length * 14, y: position.y - 14 })
+    }
   }
   const minX = Math.min(0, ...coordinates.map(p => p.x))
   const minY = Math.min(0, ...coordinates.map(p => p.y))

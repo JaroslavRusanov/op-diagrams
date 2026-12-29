@@ -50,6 +50,7 @@
     "formLabel": "Свойства элемента",
     "nameLabel": "Диспетчерское наименование",
     "powerKvaLabel": "Номинальная мощность, {{unit}}",
+    "voltageClassLabel": "Класс напряжения, {{unit}}",
     "voltageKvLabel": "Верхняя обмотка, {{unit}}",
     "secondaryVoltageKvLabel": "Нижняя обмотка, {{unit}}",
     "lineTypeLabel": "Тип линии",
@@ -62,9 +63,8 @@
       "open": "Отключён",
       "closed": "Включён"
     },
-    "apply": "Применить свойства",
-    "extendBus": "Удлинить шину",
-    "shortenBus": "Укоротить шину",
+    "voltageImmediate": "Напряжение применяется сразу; остальные поля — кнопкой «Применить».",
+    "apply": "Применить",
     "delete": "Удалить",
     "deleteConfirm": "Удалить элемент и подключённые линии?",
     "error": "Не удалось изменить свойства."
@@ -80,8 +80,11 @@
       "top": "верхний",
       "bottom": "нижний"
     },
-    "resizeBus": "Изменить длину шины",
+    "resizeBusLeft": "Изменить левый край шины",
+    "resizeBusRight": "Изменить правый край шины",
+    "resizeBusLength": "Длина шины: {{value}}",
     "nameEditor": "Диспетчерское наименование",
+    "tapNumberEditor": "Номер точки присоединения",
     "emptyName": "Двойной щелчок: наименование"
   },
   "workspace": {

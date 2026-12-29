@@ -35,11 +35,11 @@ export function prepareConnection(
   const issue = connectionIssue(nextDoc, from, endpoint)
   if (issue) return { kind: 'error', message: issue }
   const candidate = { id: createConnectionId(), from, to: endpoint, route: { mode: 'auto' as const },
-    ...(nextDoc.schemaVersion === '1.7' ? { name: connectionName(nextDoc, { from, to: endpoint }) } : {}) }
+    ...(nextDoc.schemaVersion === '1.7' || nextDoc.schemaVersion === '1.8' ? { name: connectionName(nextDoc, { from, to: endpoint }) } : {}) }
   const route = connectionRoute(nextDoc, candidate)
   if (route.issue) return { kind: 'error', message: i18n.t(route.issue === 'limit' ? 'errors:connection.routeLimit' : 'errors:connection.routeBlocked') }
   return { kind: 'ready', doc: {
-    ...nextDoc, schemaVersion: (sourceTap || tap) && nextDoc.schemaVersion !== '1.4' && nextDoc.schemaVersion !== '1.5' && nextDoc.schemaVersion !== '1.6' && nextDoc.schemaVersion !== '1.7' ? '1.3' : nextDoc.schemaVersion,
+    ...nextDoc, schemaVersion: (sourceTap || tap) && nextDoc.schemaVersion !== '1.4' && nextDoc.schemaVersion !== '1.5' && nextDoc.schemaVersion !== '1.6' && nextDoc.schemaVersion !== '1.7' && nextDoc.schemaVersion !== '1.8' ? '1.3' : nextDoc.schemaVersion,
     connections: [...nextDoc.connections, candidate],
   } }
 }

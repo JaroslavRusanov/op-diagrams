@@ -1,4 +1,4 @@
-import type { MouseEvent, PointerEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DeviceGlyph } from './DeviceGlyph'
 import { deviceLabels } from './deviceLabels'
@@ -8,6 +8,9 @@ import { LABEL_LINE_HEIGHT, labelLines } from './labelText'
 import { devicePortIds, isSwitch, portPosition, type Device } from './model'
 import { formatTransformerPower } from './power'
 import { deviceBounds } from './marquee'
+import { busbarLengthBounds, type BusbarSide } from './resizeBusbar'
+import { TapNumberEditor } from './TapNumberEditor'
+import { tapNumberLayout } from './tapNumberLayout'
 
 type Props = {
   devices: Device[]
@@ -16,18 +19,23 @@ type Props = {
   mode: 'select' | 'connect'
   zoom: number
   editing: { id: string; value: string } | null
+  editingTap: { deviceId: string; tapId: string; value: string } | null
   onDevicePointerDown: (event: PointerEvent<SVGGElement>, device: Device) => void
-  onResizePointerDown: (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>) => void
+  onResizePointerDown: (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => void
+  onResizeKeyDown: (event: KeyboardEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => void
   onPortPointerDown: (event: PointerEvent<SVGCircleElement>, deviceId: string, portId: string) => void
   onLabelDoubleClick: (event: MouseEvent<SVGTextElement>, device: Device) => void
   onEditingChange: (value: string) => void
   onEditingCommit: () => void
   onEditingCancel: () => void
+  onTapEditingChange: (value: string) => void
+  onTapEditingCommit: () => void
+  onTapEditingCancel: () => void
 }
 
-export function DeviceLayer({ devices, selectedId, selectedIds, mode, zoom, editing,
-  onDevicePointerDown, onResizePointerDown, onPortPointerDown, onLabelDoubleClick,
-  onEditingChange, onEditingCommit, onEditingCancel }: Props) {
+export function DeviceLayer({ devices, selectedId, selectedIds, mode, zoom, editing, editingTap,
+  onDevicePointerDown, onResizePointerDown, onResizeKeyDown, onPortPointerDown, onLabelDoubleClick,
+  onEditingChange, onEditingCommit, onEditingCancel, onTapEditingChange, onTapEditingCommit, onTapEditingCancel }: Props) {
   const { t } = useTranslation('editor')
   const { t: tPalette } = useTranslation('palette')
   return <>{devices.map(device => {
@@ -52,9 +60,22 @@ export function DeviceLayer({ devices, selectedId, selectedIds, mode, zoom, edit
           width={device.kind === 'busbar' ? device.length * GRID + 6 : (bounds.right - bounds.left) * GRID + 6 * size} height={device.kind === 'busbar' ? 18 : (bounds.bottom - bounds.top) * GRID + 6}
           fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}
       </g>
-      {device.kind === 'busbar' && selectedId === device.id && <rect x={x + device.length * GRID - 5} y={y - 10} width="10" height="20"
-        fill="#fff" stroke="#2563eb" style={{ cursor: 'ew-resize' }} aria-label={t('device.resizeBus')}
-        onPointerDown={event => onResizePointerDown(event, device)} />}
+      {device.kind === 'busbar' && selectedId === device.id && (['left', 'right'] as const).map(side => {
+        const bounds = busbarLengthBounds(device, side)
+        return <rect key={side} x={x + (side === 'right' ? device.length * GRID : 0) - 5} y={y - 10} width="10" height="20"
+          className="editor-resize-handle" role="slider" tabIndex={0} aria-orientation="horizontal"
+          aria-valuemin={bounds.min} aria-valuemax={bounds.max} aria-valuenow={device.length}
+          aria-valuetext={t('device.resizeBusLength', { value: device.length })}
+          fill="#fff" stroke="#2563eb" style={{ cursor: 'ew-resize' }} aria-label={t(side === 'left' ? 'device.resizeBusLeft' : 'device.resizeBusRight')}
+          onPointerDown={event => onResizePointerDown(event, device, side)}
+          onKeyDown={event => onResizeKeyDown(event, device, side)} />
+      })}
+      {device.kind === 'busbar' && editingTap?.deviceId === device.id && (() => {
+        const tap = device.taps.find(item => item.id === editingTap.tapId)
+        const number = tap && tapNumberLayout(device).get(tap.id)
+        return tap ? <TapNumberEditor x={x + tap.offset * GRID} y={number ? number.y + 10 : y} value={editingTap.value}
+          onChange={onTapEditingChange} onCommit={onTapEditingCommit} onCancel={onTapEditingCancel} /> : null
+      })()}
       {device.kind !== 'busbar' && mode === 'connect' && devicePortIds(device).map(portId => {
         const point = portPosition(device, portId)!
         return <circle key={portId} cx={point.x * GRID} cy={point.y * GRID} r={7 / zoom} fill="#fff" stroke="#2563eb" strokeWidth={2 / zoom}

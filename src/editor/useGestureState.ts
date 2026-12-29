@@ -2,12 +2,13 @@ import { useRef, useState } from 'react'
 import type { Camera } from './camera'
 import type { Document, Point, PortRef } from './model'
 import type { PendingTap } from './prepareConnection'
+import type { Busbar, BusbarSide } from './resizeBusbar'
 
 export type Drag = { kind: 'device'; id: string; start: Point; position: Point } |
   { kind: 'group'; start: Point; ids: string[]; original: Document; revision: number } |
   { kind: 'wire'; start: Point; from: PortRef; tap: PendingTap } |
   { kind: 'segment'; id: string; start: Point; points: Point[]; index: number } |
-  { kind: 'resizeBus'; id: string; start: Point; length: number }
+  { kind: 'resizeBus'; id: string; start: Point; side: BusbarSide; original: Busbar }
 
 export function useGestureState() {
   const [hover, setHover] = useState<Point | null>(null)

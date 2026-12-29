@@ -183,7 +183,9 @@ header .role-current {
 .scheme-preview-label { font: 13px Arial, sans-serif; fill: #111; }
 .simulation-device:focus-visible { stroke: #2563eb; stroke-width: 2; }
 .editor-device, .editor-segment, .editor-port { cursor: pointer; }
+.editor-resize-handle:focus-visible { outline: none; stroke: #1d4ed8; stroke-width: 2; }
 .editor-label { font: 13px Arial, sans-serif; fill: #111; cursor: text; }
+.editor-canvas input { user-select: text; -webkit-user-select: text; }
 .editor-canvas textarea { width: 100%; height: 100%; box-sizing: border-box; resize: none; user-select: text; -webkit-user-select: text; }
 .palette button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 .editor-workspace { min-width: 0; overflow-x: auto; }
@@ -289,6 +291,11 @@ header .role-current {
   flex-direction: column;
   gap: 4px;
 }
+
+.editor-properties-title { font-weight: 600; }
+.editor-properties-hint { margin: 0; font-size: 12px; color: #475569; }
+.editor-properties-actions { display: flex; gap: 8px; }
+.editor-floating-toolbar .editor-properties-actions button { flex: 1; padding-inline: 8px; }
 
 .toolbar button {
   padding: 8px 16px;

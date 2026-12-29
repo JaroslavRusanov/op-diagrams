@@ -6,9 +6,10 @@ import type { Voltage } from './voltage'
 export type Point = { x: number; y: number }
 export const MAX_ROUTE_POINTS = 200
 export type PortRef = { deviceId: string; portId: string }
+export const MAX_TAP_NUMBER_LENGTH = 20
 type Base = { id: string; name: string; position: Point; voltageKv: Voltage }
 export type Device =
-  | (Base & { kind: 'busbar'; length: number; taps: { id: string; offset: number; automatic?: true }[] })
+  | (Base & { kind: 'busbar'; length: number; taps: { id: string; offset: number; automatic?: true; number?: string }[] })
   | (Base & { kind: 'breaker'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'fuse'; normalPosition: 'open' | 'closed' })
   | (Base & { kind: 'disconnector'; normalPosition: 'open' | 'closed' })
@@ -26,7 +27,7 @@ export type Connection = {
   to: PortRef
   route: { mode: 'auto' } | { mode: 'manual'; via: Point[] }
 }
-export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '1.6' | '1.7'; id: string; name: string; devices: Device[]; connections: Connection[] }
+export type Document = { schemaVersion: '1.0' | '1.1' | '1.2' | '1.3' | '1.4' | '1.5' | '1.6' | '1.7' | '1.8'; id: string; name: string; devices: Device[]; connections: Connection[] }
 
 export const emptyDocument = (): Document => ({ schemaVersion: '1.0', id: 'scheme', name: i18n.t('common:document.defaultName'), devices: [], connections: [] })
 
@@ -45,8 +46,8 @@ export function connectionName(doc: Pick<Document, 'devices'>, connection: Pick<
 }
 
 export function withConnectionNames(doc: Document): Document {
-  if (!doc.connections.length && doc.schemaVersion !== '1.7') return doc
-  return { ...withTransformerVoltages(doc), schemaVersion: '1.7', connections: doc.connections.map(connection =>
+  if (!doc.connections.length && doc.schemaVersion !== '1.7' && doc.schemaVersion !== '1.8') return doc
+  return { ...withTransformerVoltages(doc), schemaVersion: doc.schemaVersion === '1.8' ? '1.8' : '1.7', connections: doc.connections.map(connection =>
     ({ ...connection, name: connectionName(doc, connection) })) }
 }
 
@@ -60,7 +61,7 @@ export function devicePortIds(device: Device): string[] {
 }
 
 export function withTransformerVoltages(doc: Document): Document {
-  return { ...doc, schemaVersion: doc.schemaVersion === '1.7' ? '1.7' : doc.schemaVersion === '1.6' ? '1.6' : '1.5', devices: doc.devices.map(device =>
+  return { ...doc, schemaVersion: doc.schemaVersion === '1.8' ? '1.8' : doc.schemaVersion === '1.7' ? '1.7' : doc.schemaVersion === '1.6' ? '1.6' : '1.5', devices: doc.devices.map(device =>
     device.kind === 'transformer' ? { ...device, secondaryVoltageKv: device.secondaryVoltageKv ?? 0.4 } : device) }
 }
 
@@ -72,7 +73,7 @@ export function removeConnections(doc: Document, remove: (connection: Connection
     ...doc, connections,
     devices: doc.devices.map(device => device.kind !== 'busbar' ? device : {
       ...device,
-      taps: device.taps.filter(tap => !tap.automatic ||
+      taps: device.taps.filter(tap => !tap.automatic || !!tap.number?.trim() ||
         !endpoints.some(ref => ref.deviceId === device.id && ref.portId === tap.id) ||
         connections.some(connection => [connection.from, connection.to].some(ref => ref.deviceId === device.id && ref.portId === tap.id))),
     }),
@@ -148,12 +149,13 @@ const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(val
 
 export function parseDocument(value: unknown): Document {
   const fail = (): never => { throw new Error(i18n.t('errors:model.invalidDocument')) }
-  if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || (value.schemaVersion !== '1.0' && value.schemaVersion !== '1.1' && value.schemaVersion !== '1.2' && value.schemaVersion !== '1.3' && value.schemaVersion !== '1.4' && value.schemaVersion !== '1.5' && value.schemaVersion !== '1.6' && value.schemaVersion !== '1.7') || !id(value.id) || !text(value.name) ||
+  if (!object(value) || !only(value, ['schemaVersion', 'id', 'name', 'devices', 'connections']) || (value.schemaVersion !== '1.0' && value.schemaVersion !== '1.1' && value.schemaVersion !== '1.2' && value.schemaVersion !== '1.3' && value.schemaVersion !== '1.4' && value.schemaVersion !== '1.5' && value.schemaVersion !== '1.6' && value.schemaVersion !== '1.7' && value.schemaVersion !== '1.8') || !id(value.id) || !text(value.name) ||
       !Array.isArray(value.devices) || value.devices.length > 1000 ||
       !Array.isArray(value.connections) || value.connections.length > 2000) return fail()
   const devices: Device[] = []
-  const modern = value.schemaVersion === '1.5' || value.schemaVersion === '1.6' || value.schemaVersion === '1.7'
-  const latest = value.schemaVersion === '1.6' || value.schemaVersion === '1.7'
+  const modern = value.schemaVersion === '1.5' || value.schemaVersion === '1.6' || value.schemaVersion === '1.7' || value.schemaVersion === '1.8'
+  const latest = value.schemaVersion === '1.6' || value.schemaVersion === '1.7' || value.schemaVersion === '1.8'
+  const namedConnections = value.schemaVersion === '1.7' || value.schemaVersion === '1.8'
   const ids = new Set<string>()
   for (const item of value.devices) {
     if (!object(item) || !only(item, ['id', 'name', 'position', 'voltageKv', 'kind', ...(item.kind === 'busbar' ? ['length', 'taps'] : item.kind === 'transformer' && modern ? ['powerKva', 'secondaryVoltageKv'] : item.kind === 'transformer' && value.schemaVersion === '1.4' ? ['powerKva'] : item.kind === 'carriage' ? ['normalPosition', 'carriagePosition'] : item.kind === 'lineTermination' ? ['lineType'] : ['breaker', 'disconnector', 'automaticBreaker', 'earthingSwitch', 'separator', 'fuse'].includes(String(item.kind)) ? ['normalPosition'] : [])]) ||
@@ -168,10 +170,12 @@ export function parseDocument(value: unknown): Document {
       if (!integer(item.length) || item.length < 4 || item.length > 200 || !Array.isArray(item.taps) || item.taps.length > 200) return fail()
       const taps: Extract<Device, { kind: 'busbar' }>['taps'] = []
       for (const tap of item.taps) {
-        if (!object(tap) || !only(tap, value.schemaVersion === '1.3' || value.schemaVersion === '1.4' || modern ? ['id', 'offset', 'automatic'] : ['id', 'offset']) ||
+        if (!object(tap) || !only(tap, value.schemaVersion === '1.8' ? ['id', 'offset', 'automatic', 'number'] : value.schemaVersion === '1.3' || value.schemaVersion === '1.4' || modern ? ['id', 'offset', 'automatic'] : ['id', 'offset']) ||
+            ('number' in tap && (typeof tap.number !== 'string' || tap.number.length > MAX_TAP_NUMBER_LENGTH || /[\r\n]/.test(tap.number))) ||
             ('automatic' in tap && tap.automatic !== true) || !id(tap.id) || !integer(tap.offset) || tap.offset < 0 || tap.offset > item.length ||
             taps.some(existing => existing.id === tap.id || existing.offset === tap.offset)) return fail()
-        taps.push({ id: tap.id, offset: tap.offset, ...(tap.automatic === true ? { automatic: true as const } : {}) })
+        taps.push({ id: tap.id, offset: tap.offset, ...(tap.automatic === true ? { automatic: true as const } : {}),
+          ...(typeof tap.number === 'string' ? { number: tap.number } : {}) })
       }
       devices.push({ ...base, kind: 'busbar', length: item.length, taps })
     } else if (item.kind === 'breaker' && (item.normalPosition === 'open' || item.normalPosition === 'closed')) {
@@ -197,7 +201,7 @@ export function parseDocument(value: unknown): Document {
   const doc: Document = { schemaVersion: modern ? value.schemaVersion as Document['schemaVersion'] : devices.some(device => device.kind === 'transformer') ? '1.4' : value.schemaVersion as Document['schemaVersion'], id: value.id, name: value.name, devices, connections: [] }
   const usedPorts = new Set<string>()
   for (const item of value.connections) {
-    if (!object(item) || !only(item, value.schemaVersion === '1.7' ? ['id', 'name', 'from', 'to', 'route'] : ['id', 'from', 'to', 'route']) || (value.schemaVersion === '1.7' && (typeof item.name !== 'string' || item.name.length > 409)) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
+    if (!object(item) || !only(item, namedConnections ? ['id', 'name', 'from', 'to', 'route'] : ['id', 'from', 'to', 'route']) || (namedConnections && (typeof item.name !== 'string' || item.name.length > 409)) || !id(item.id) || ids.has(item.id) || !ref(item.from) || !ref(item.to) ||
         !only(item.from, ['deviceId', 'portId']) || !only(item.to, ['deviceId', 'portId']) || !object(item.route)) return fail()
     ids.add(item.id)
     const start = resolvePort(doc, item.from), end = resolvePort(doc, item.to)
@@ -215,7 +219,7 @@ export function parseDocument(value: unknown): Document {
       route = { mode: 'manual', via }
     } else return fail()
     const connection = { id: item.id, from: { ...item.from }, to: { ...item.to }, route }
-    doc.connections.push(value.schemaVersion === '1.7' ? { ...connection, name: connectionName(doc, connection) } : connection)
+    doc.connections.push(namedConnections ? { ...connection, name: connectionName(doc, connection) } : connection)
   }
   return doc
 }

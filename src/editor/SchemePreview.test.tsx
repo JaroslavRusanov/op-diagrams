@@ -7,6 +7,17 @@ import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
 describe('read-only scheme preview', () => {
+  it('shows numbered busbar taps in the scheme preview', () => {
+    const doc = { ...emptyDocument(), schemaVersion: '1.8', devices: [{
+      id: 'bus', name: 'Шина', kind: 'busbar', voltageKv: 10, position: { x: 2, y: 3 }, length: 10,
+      taps: [{ id: 'tap', offset: 3, number: '1А' }],
+    }] }
+    const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('>1А</text>')
+  })
+
   it('centres the voltage transformer label below the symbol', () => {
     const doc = { ...emptyDocument(), schemaVersion: '1.6', devices: [{
       id: 'vt', name: 'ТН1', kind: 'voltageTransformer', voltageKv: 10, position: { x: 2, y: 3 },

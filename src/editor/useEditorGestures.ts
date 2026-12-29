@@ -8,6 +8,7 @@ import { GRID } from './glyphGeometry'
 import { selectDevices } from './marquee'
 import { MAX_ROUTE_POINTS, moveSegment, type Device, type Document, type Point, type PortRef } from './model'
 import { moveGroup } from './moveGroup'
+import { resizeBusbar } from './resizeBusbar'
 import type { PaletteSelection } from './palette'
 import { attachTap, type PendingTap } from './prepareConnection'
 import type { Drag, useGestureState } from './useGestureState'
@@ -98,9 +99,8 @@ export function useEditorGestures({ gesture, doc, draft, camera, setCamera, svgR
       const position = { x: drag.position.x + point.x - drag.start.x, y: drag.position.y + point.y - drag.start.y }
       patchDevice(drag.id, device => ({ ...device, position }), true)
     } else if (drag.kind === 'resizeBus') {
-      patchDevice(drag.id, device => device.kind === 'busbar' ? {
-        ...device, length: Math.max(4, ...device.taps.map(tap => tap.offset), Math.min(200, drag.length + point.x - drag.start.x)),
-      } : device, true)
+      patchDevice(drag.id, device => device.kind === 'busbar'
+        ? resizeBusbar(drag.original, drag.side, point.x - drag.start.x) : device, true)
     } else {
       const a = drag.points[drag.index], b = drag.points[drag.index + 1]
       const coordinate = a.x === b.x ? a.x + point.x - drag.start.x : a.y + point.y - drag.start.y

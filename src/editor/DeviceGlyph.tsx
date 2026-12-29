@@ -3,14 +3,21 @@ import { isSwitch, type Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
 import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
+import { tapNumberLayout } from './tapNumberLayout'
 
 export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, showDeviation = false }: { device: Device; position?: 'open' | 'closed' | 'unknown'; showNormalWhenUnknown?: boolean; showDeviation?: boolean }) {
   const x = device.position.x * GRID
   const y = device.position.y * GRID
   if (device.kind === 'busbar') {
+    const numberPositions = tapNumberLayout(device)
     return <>
       <rect x={x} y={y - 6} width={device.length * GRID} height="12" fill={voltageColors[device.voltageKv]} />
       {device.taps.map(tap => <circle key={tap.id} cx={x + tap.offset * GRID} cy={y} r="4" fill="white" />)}
+      {device.taps.map(tap => {
+        const point = numberPositions.get(tap.id)
+        return point && <text key={`number-${tap.id}`} x={point.x} y={point.y} fill="#111" stroke="none"
+          fontFamily="Arial, sans-serif" fontSize="13" pointerEvents="none">{tap.number}</text>
+      })}
     </>
   }
   if (device.kind === 'currentTransformer') {

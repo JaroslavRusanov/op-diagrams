@@ -62,6 +62,6 @@ export function applySnap(doc: Document, snap: Extract<SnapResult, { kind: 'matc
       ? { ...device, position: { x: device.position.x + snap.dx, y: device.position.y + snap.dy } }
       : device),
     connections: [...doc.connections, { id, from: snap.from, to: snap.to, route: { mode: 'auto' },
-      ...(doc.schemaVersion === '1.7' ? { name: connectionName(doc, snap) } : {}) }],
+      ...(doc.schemaVersion === '1.7' || doc.schemaVersion === '1.8' ? { name: connectionName(doc, snap) } : {}) }],
   }
 }

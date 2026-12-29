@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
@@ -23,10 +23,12 @@ import { DeviceLayer } from './editor/DeviceLayer'
 import { EditorCanvas } from './editor/EditorCanvas'
 import { findCrossings } from './editor/crossings'
 import { selectionRect } from './editor/marquee'
+import { resizeBusbar, type BusbarSide } from './editor/resizeBusbar'
 import { lineJumps } from './editor/lineJumps'
 import { attachTap, prepareConnection, type PendingTap } from './editor/prepareConnection'
 import { useGestureState } from './editor/useGestureState'
 import { useEditorGestures } from './editor/useEditorGestures'
+import { findTapAt, setTapNumber } from './editor/tapNumber'
 
 function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
   const { t } = useTranslation('editor')
@@ -45,11 +47,12 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const { hover, setHover, hoverExact, setHoverExact, drag, marquee,
     spaceRef, panRef, lastPanRef, captureRef } = gesture
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
+  const [editingTap, setEditingTap] = useState<{ deviceId: string; tapId: string; value: string } | null>(null)
   const [error, setError] = useState('')
   const activeRef = useRef(active)
   const { readFile, save } = useEditorFiles(status, dirty, setError)
   const { camera, setCamera, size, svgRef, contentRef, screenPoint, gridPoint, zoomCenter, fit } =
-    useEditorCamera(active, () => !!editing || captureRef.current !== null, !doc.devices.length && !doc.connections.length, setError)
+    useEditorCamera(active, () => !!editing || !!editingTap || captureRef.current !== null, !doc.devices.length && !doc.connections.length, setError)
   const selected = doc.devices.find(item => item.id === selectedId)
   const propertiesDevice = propertiesId === selectedId ? selected : undefined
   const crossingCheck = useMemo(() => findCrossings(doc), [doc])
@@ -99,7 +102,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     setError('')
   }
   const { startDrag, movePointer, pointerDownCapture, pointerUp, cancelPointer, cancelGesture, keyDown } = useEditorGestures({
-    gesture, doc, draft, camera, setCamera, svgRef, mode, setMode, editing: !!editing,
+    gesture, doc, draft, camera, setCamera, svgRef, mode, setMode, editing: !!editing || !!editingTap,
     placement, setPlacement, setPending, setPendingTap, setPropertiesId, setSelectedIds, setError,
     screenPoint, gridPoint, add, patchDevice, connect,
   })
@@ -111,7 +114,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       cancelGestureRef.current()
       spaceRef.current = false
       if (!activeRef.current) {
-        setPending(null); setPendingTap(null); setPlacement(null); setPropertiesId(null)
+        setPending(null); setPendingTap(null); setPlacement(null); setPropertiesId(null); setEditingTap(null)
       }
     }
   }, [active, spaceRef])
@@ -137,9 +140,19 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position })
     }
   }
-  const resizePointerDown = (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>) => {
+  const resizePointerDown = (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => {
     const start = gridPoint(event.clientX, event.clientY)
-    if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, length: device.length })
+    if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, side, original: device })
+  }
+  const resizeKeyDown = (event: KeyboardEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault(); event.stopPropagation()
+    if (!activeRef.current || !can(useAppStore.getState().role, 'editElement')) return
+    const direction = event.key === 'ArrowRight' ? 1 : -1
+    const lengthDelta = direction * (event.shiftKey ? 10 : 1)
+    const delta = side === 'left' ? -lengthDelta : lengthDelta
+    patchDevice(device.id, current => current.kind === 'busbar' ? resizeBusbar(current, side, delta) : current)
+    setError('')
   }
   const portPointerDown = (event: PointerEvent<SVGCircleElement>, deviceId: string, portId: string) => {
     const start = gridPoint(event.clientX, event.clientY)
@@ -155,6 +168,13 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     if (!editing) return
     patchDevice(editing.id, item => ({ ...item, name: editing.value }))
     setEditing(null)
+  }
+  const commitTapNumber = () => {
+    if (!editingTap) return
+    if (activeRef.current && can(useAppStore.getState().role, 'editElement')) {
+      setDoc(previous => setTapNumber(previous, editingTap.deviceId, editingTap.tapId, editingTap.value))
+    }
+    setEditingTap(null)
   }
   const drop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault()
@@ -174,25 +194,25 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (draft.getState().dirty && !window.confirm(t('workspace.confirmImport'))) return
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       cancelGesture()
-      draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
+      draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setEditingTap(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? t('workspace.invalidJson') : reason instanceof Error ? reason.message : t('workspace.readJsonError'))
     }
   }
-  const selectMode = () => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null) }
+  const selectMode = () => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null); setEditingTap(null) }
   const connectMode = () => {
     setMode('connect'); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null)
-    setPending(null); setPendingTap(null); setPlacement(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setEditingTap(null)
   }
   const history = (direction: 'undo' | 'redo') => {
     draft.getState()[direction]()
-    setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setEditingTap(null)
   }
   const reset = () => {
     if (!window.confirm(t('workspace.confirmReset'))) return
     if (!draft.getState().reset()) return
     cancelGesture()
-    setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setEditingTap(null)
     setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setMode('select'); setError('')
   }
   const previewFrom = drag?.kind === 'wire' ? drag.from : pending
@@ -244,6 +264,21 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           onDoubleClick={event => {
             if (placement || spaceRef.current || panRef.current ||
                 performance.now() - lastPanRef.current < 600 || !active || !can(useAppStore.getState().role, 'editElement')) return
+            if (mode === 'select') {
+              const point = screenPoint(event.clientX, event.clientY)
+              const target = point ? findTapAt(doc, { x: point.x / GRID, y: point.y / GRID }, Math.min(1, 7 / (camera.zoom * GRID))) : { kind: 'none' as const }
+              if (target.kind === 'ambiguous') { setError(tErrors('connection.nearbyPorts')); return }
+              if (target.kind === 'match') {
+                const ref = target.ref
+                const bus = doc.devices.find(device => device.id === ref.deviceId)
+                const tap = bus?.kind === 'busbar' ? bus.taps.find(item => item.id === ref.portId) : undefined
+                if (tap) {
+                  setPropertiesId(null); setEditing(null); setSelectedId(ref.deviceId); setSelectedIds([]); setError('')
+                  setEditingTap({ deviceId: ref.deviceId, tapId: ref.portId, value: tap.number ?? '' })
+                  return
+                }
+              }
+            }
             const hit = window.document.elementFromPoint(event.clientX, event.clientY)
             if (hit === event.currentTarget) { fit(); return }
             if (mode !== 'select') return
@@ -261,11 +296,13 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
           {targetPoint && <circle cx={targetPoint.x * GRID} cy={targetPoint.y * GRID} r={10 / camera.zoom} fill="none" stroke="#2563eb" strokeWidth={2 / camera.zoom} pointerEvents="none" />}
           <DeviceLayer devices={doc.devices} selectedId={selectedId} selectedIds={selectedIds}
-            mode={mode} zoom={camera.zoom} editing={editing}
-            onDevicePointerDown={devicePointerDown} onResizePointerDown={resizePointerDown}
+            mode={mode} zoom={camera.zoom} editing={editing} editingTap={editingTap}
+            onDevicePointerDown={devicePointerDown} onResizePointerDown={resizePointerDown} onResizeKeyDown={resizeKeyDown}
             onPortPointerDown={portPointerDown} onLabelDoubleClick={labelDoubleClick}
             onEditingChange={value => { if (editing) setEditing({ ...editing, value }) }}
-            onEditingCommit={commitLabel} onEditingCancel={() => setEditing(null)} />
+            onEditingCommit={commitLabel} onEditingCancel={() => setEditing(null)}
+            onTapEditingChange={value => { if (editingTap) setEditingTap({ ...editingTap, value }) }}
+            onTapEditingCommit={commitTapNumber} onTapEditingCancel={() => setEditingTap(null)} />
           </g>
           {marquee && (() => {
             const rect = selectionRect(marquee.start, marquee.end)
@@ -278,7 +315,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           </g>}
         </EditorCanvas>
         {active && propertiesDevice && <DeviceProperties selected={propertiesDevice} camera={camera} size={size}
-          setDoc={setDoc} patchDevice={patchDevice} setError={setError}
+          setDoc={setDoc} setError={setError}
           onClose={() => setPropertiesId(null)}
           onDelete={() => { setSelectedId(null); setPropertiesId(null); setPending(null) }} />}
       </div>

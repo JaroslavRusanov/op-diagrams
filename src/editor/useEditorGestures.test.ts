@@ -131,4 +131,23 @@ describe('editor gesture coordinator', () => {
     handlers.pointerUp(pointer(0, 5))
     expect(draft.getState().doc).toEqual(before)
   })
+
+  it('resizes the left edge from its original geometry throughout a drag', () => {
+    const { props, gesture, draft } = fixture()
+    const bus: Extract<Device, { kind: 'busbar' }> = { id: 'bus', name: '', kind: 'busbar', voltageKv: 10,
+      position: { x: 10, y: 0 }, length: 20, taps: [{ id: 'tap', offset: 4 }] }
+    draft.getState().update(doc => ({ ...doc, devices: [...doc.devices, bus] }))
+    gesture.drag = { kind: 'resizeBus', id: 'bus', start: { x: 10, y: 0 }, side: 'left', original: bus }
+    const handlers = useEditorGestures(props)
+    handlers.movePointer(pointer(8, 0))
+    handlers.movePointer(pointer(6, 0))
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toMatchObject({
+      position: { x: 6, y: 0 }, length: 24, taps: [{ id: 'tap', offset: 8 }],
+    })
+    handlers.pointerUp(pointer(6, 0))
+    draft.getState().undo()
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toEqual(bus)
+    draft.getState().redo()
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toMatchObject({ position: { x: 6, y: 0 }, length: 24 })
+  })
 })
