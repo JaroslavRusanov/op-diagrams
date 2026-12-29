@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDraftStore, DRAFT_KEY, fileBlob, MAX_FILE_BYTES } from './draft'
-import { emptyDocument, parseDocument, removeConnections } from './model'
+import { emptyDocument, parseDocument, removeConnections, withConnectionNames } from './model'
 
 function memoryStorage(initial?: string) {
   const data = new Map<string, string>()
@@ -71,7 +71,7 @@ describe('editor draft', () => {
     store.getState().update(previous => removeConnections(previous, () => true))
     expect(store.getState().doc.connections).toHaveLength(0)
     store.getState().undo()
-    expect(store.getState().doc).toEqual(doc)
+    expect(store.getState().doc).toEqual(withConnectionNames(doc))
     store.getState().redo()
     expect(store.getState().doc.devices[0]).toMatchObject({ taps: [] })
   })
@@ -210,18 +210,18 @@ describe('editor draft', () => {
     let low = 0, high = 200_000
     while (low < high) {
       const middle = Math.ceil((low + high) / 2)
-      if (bytes(make(middle)) <= MAX_FILE_BYTES) low = middle
+      if (bytes(withConnectionNames(make(middle))) <= MAX_FILE_BYTES) low = middle
       else high = middle - 1
     }
     const value = make(low)
-    const remaining = MAX_FILE_BYTES - bytes(value)
-    expect(remaining).toBeLessThanOrEqual(198)
-    value.devices[0].name += 'x'.repeat(remaining)
+    const remaining = MAX_FILE_BYTES - bytes(withConnectionNames(value))
+    expect(remaining + value.name.length).toBeLessThanOrEqual(200)
+    value.name += 'x'.repeat(remaining)
     const blob = fileBlob(value)
     expect(blob.size).toBe(MAX_FILE_BYTES)
-    expect(parseDocument(JSON.parse(await blob.text()))).toEqual(value)
-    value.devices[0].name += 'x'
-    expect(bytes(value)).toBe(MAX_FILE_BYTES + 1)
+    expect(parseDocument(JSON.parse(await blob.text()))).toEqual(withConnectionNames(value))
+    value.name += 'x'
+    expect(bytes(withConnectionNames(value))).toBe(MAX_FILE_BYTES + 1)
     expect(() => fileBlob(value)).toThrow('лимит')
   })
 })

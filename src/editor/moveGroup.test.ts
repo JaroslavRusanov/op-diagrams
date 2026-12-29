@@ -20,7 +20,7 @@ it('moves a group and its internal manual route as one undoable gesture', () => 
   expect(store.getState().doc.connections[0].route).toEqual({ mode: 'manual', via: [{ x: 7, y: 7 }] })
   expect(store.getState().doc.connections[1].route).toEqual(doc.connections[1].route)
   store.getState().undo()
-  expect(store.getState().doc).toEqual(doc)
+  expect(store.getState().doc).toEqual(baseline)
   store.getState().redo()
   expect(store.getState().doc.devices[0].position).toEqual({ x: 2, y: 4 })
 })

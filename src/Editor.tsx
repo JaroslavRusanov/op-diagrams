@@ -4,7 +4,7 @@ import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
-import { removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { connectionName, removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
 import type { DraftStore } from './editor/draft'
 import { DeviceGlyph } from './editor/DeviceGlyph'
 import { GRID } from './editor/glyphGeometry'
@@ -277,7 +277,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           setSelectedConnectionId(event.target.value || null); setSelectedId(null); setSelectedIds([]); setError('')
         }}>
           <option value="">{t('workspace.noLine')}</option>
-          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
+          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connectionName(doc, connection)}</option>)}
         </select></label>}
         {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
           setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))

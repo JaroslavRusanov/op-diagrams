@@ -22,8 +22,8 @@ export function paletteDevice({ kind, voltageKv }: PaletteSelection, position: P
 
 export function addPaletteDevice(previous: Document, device: Device): Document {
   if (device.kind === 'fuse' || device.kind === 'surgeArrester' || device.kind === 'currentTransformer' ||
-      device.kind === 'voltageTransformer' || device.kind === 'lineTermination' || previous.schemaVersion === '1.6')
-    return withTransformerVoltages({ ...previous, schemaVersion: '1.6', devices: [...previous.devices, device] })
+      device.kind === 'voltageTransformer' || device.kind === 'lineTermination' || previous.schemaVersion === '1.6' || previous.schemaVersion === '1.7')
+    return withTransformerVoltages({ ...previous, schemaVersion: previous.schemaVersion === '1.7' ? '1.7' : '1.6', devices: [...previous.devices, device] })
   if (device.kind === 'transformer' || previous.schemaVersion === '1.5')
     return withTransformerVoltages({ ...previous, devices: [...previous.devices, device] })
   return { ...previous, schemaVersion: previous.schemaVersion === '1.4' ? '1.4' : previous.schemaVersion === '1.3' ? '1.3' : device.voltageKv !== 10 || previous.schemaVersion === '1.2'

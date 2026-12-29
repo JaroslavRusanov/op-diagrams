@@ -1,6 +1,6 @@
 import i18n from '../i18n'
 import { connectionIssue, nearbyPorts, withPreviewTaps } from './connectionTarget'
-import { resolvePort, type Document, type Point, type PortRef } from './model'
+import { connectionName, resolvePort, type Document, type Point, type PortRef } from './model'
 
 export type PendingTap = { deviceId: string; id: string; offset: number } | null
 
@@ -34,7 +34,8 @@ export function prepareConnection(
   const issue = connectionIssue(nextDoc, from, endpoint)
   if (issue) return { kind: 'error', message: issue }
   return { kind: 'ready', doc: {
-    ...nextDoc, schemaVersion: (sourceTap || tap) && nextDoc.schemaVersion !== '1.4' && nextDoc.schemaVersion !== '1.5' && nextDoc.schemaVersion !== '1.6' ? '1.3' : nextDoc.schemaVersion,
-    connections: [...nextDoc.connections, { id: createConnectionId(), from, to: endpoint, route: { mode: 'auto' } }],
+    ...nextDoc, schemaVersion: (sourceTap || tap) && nextDoc.schemaVersion !== '1.4' && nextDoc.schemaVersion !== '1.5' && nextDoc.schemaVersion !== '1.6' && nextDoc.schemaVersion !== '1.7' ? '1.3' : nextDoc.schemaVersion,
+    connections: [...nextDoc.connections, { id: createConnectionId(), from, to: endpoint, route: { mode: 'auto' },
+      ...(nextDoc.schemaVersion === '1.7' ? { name: connectionName(nextDoc, { from, to: endpoint }) } : {}) }],
   } }
 }
