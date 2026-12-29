@@ -6,7 +6,7 @@ import { wireTarget } from './connectionTarget'
 import type { DraftStore } from './draft'
 import { GRID } from './glyphGeometry'
 import { selectDevices } from './marquee'
-import { moveSegment, type Device, type Document, type Point, type PortRef } from './model'
+import { MAX_ROUTE_POINTS, moveSegment, type Device, type Document, type Point, type PortRef } from './model'
 import { moveGroup } from './moveGroup'
 import type { PaletteSelection } from './palette'
 import { attachTap, type PendingTap } from './prepareConnection'
@@ -105,6 +105,13 @@ export function useEditorGestures({ gesture, doc, draft, camera, setCamera, svgR
       const a = drag.points[drag.index], b = drag.points[drag.index + 1]
       const coordinate = a.x === b.x ? a.x + point.x - drag.start.x : a.y + point.y - drag.start.y
       const via = moveSegment(drag.points, drag.index, coordinate)
+      if (via.length > MAX_ROUTE_POINTS) {
+        draft.getState().cancelPreview()
+        movedRef.current = false
+        setError(i18n.t('errors:gestures.routeTooComplex'))
+        return
+      }
+      setError('')
       draft.getState().update(previous => ({ ...previous, connections: previous.connections.map(connection =>
         connection.id === drag.id ? { ...connection, route: { mode: 'manual', via } } : connection) }), true)
     }

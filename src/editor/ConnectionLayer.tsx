@@ -1,6 +1,7 @@
 import type { PointerEvent } from 'react'
 import { GRID } from './glyphGeometry'
-import { portVoltage, resolvePort, routePoints, type Document } from './model'
+import { portVoltage, type Document } from './model'
+import { connectionRoute } from './connectionRouting'
 import { voltageColor } from './voltage'
 
 type Props = {
@@ -13,9 +14,8 @@ type Props = {
 
 export function ConnectionLayer({ doc, paths, selectedId, zoom, onSegmentPointerDown }: Props) {
   return <>{doc.connections.map(connection => {
-    const from = resolvePort(doc, connection.from), to = resolvePort(doc, connection.to)
-    if (!from || !to) return null
-    const points = routePoints(from, to, connection.route)
+    const points = connectionRoute(doc, connection).points
+    if (points.length < 2) return null
     const color = selectedId === connection.id ? '#2563eb' : voltageColor(portVoltage(doc, connection.from))
     const width = selectedId === connection.id ? 4 : 2
     return <g key={connection.id}>

@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { StoreApi } from 'zustand'
 import { DeviceGlyph } from './DeviceGlyph'
 import { GRID, labelPosition } from './glyphGeometry'
-import { portVoltage, resolvePort, routePoints } from './model'
+import { portVoltage } from './model'
+import { connectionRoute } from './connectionRouting'
 import type { DraftStore } from './draft'
 import type { Role } from '../roles'
 import { can } from '../roles'
@@ -25,6 +26,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
   const canEdit = role === 'dispatch' && can(role, 'toggleDevice')
   const jumps = lineJumps(doc)
   const crossingCheck = findCrossings(doc)
+  const routeIssues = doc.connections.map(connection => connectionRoute(doc, connection).issue)
   const unresolved = crossingCheck.crossings.some(crossing => !jumps.crossings.some(point =>
     crossing.from.x === crossing.to.x && crossing.from.y === crossing.to.y &&
     point.x === crossing.from.x && point.y === crossing.from.y))
@@ -40,9 +42,7 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
     }]
   })
   for (const connection of doc.connections) {
-    const from = resolvePort(doc, connection.from)
-    const to = resolvePort(doc, connection.to)
-    if (from && to) coordinates.push(...routePoints(from, to, connection.route).map(p => ({ x: p.x * GRID, y: p.y * GRID })))
+    coordinates.push(...connectionRoute(doc, connection).points.map(p => ({ x: p.x * GRID, y: p.y * GRID })))
   }
   const minX = Math.min(0, ...coordinates.map(p => p.x))
   const minY = Math.min(0, ...coordinates.map(p => p.y))
@@ -54,15 +54,16 @@ export default function SchemePreview({ draft, operational, role }: { draft: Sto
       : <p className="editor-warning">{t('warning.operational')}</p>}
     {canEdit && <p className="editor-hint">{t('hint.dispatch')}</p>}
     {(unresolved || crossingCheck.incomplete || jumps.incomplete) && <p className="editor-warning">{t('warning.crossings')}</p>}
+    {routeIssues.some(issue => issue === 'blocked' || issue === 'limit') && <p className="editor-error" role="alert">{t('warning.routeBlocked')}</p>}
+    {routeIssues.includes('manual') && <p className="editor-warning" role="alert">{t('warning.routeManual')}</p>}
     {(status === 'invalid' || status === 'unreadable') && <p className="editor-error" role="alert">{t('error.unavailable')}</p>}
     {!doc.devices.length ? <p>{t('empty')}</p> :
       <div className="scheme-preview">
         <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role={canEdit ? 'group' : 'img'} aria-label={t('svgAria')}>
           {doc.connections.map(connection => {
-            const from = resolvePort(doc, connection.from)
-            const to = resolvePort(doc, connection.to)
-            if (!from || !to) return null
-            const points = routePoints(from, to, connection.route).map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
+            const route = connectionRoute(doc, connection)
+            if (route.points.length < 2) return null
+            const points = route.points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
             return jumps.paths.has(connection.id)
               ? <path key={connection.id} d={jumps.paths.get(connection.id)} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />
               : <polyline key={connection.id} points={points} fill="none" stroke={voltageColor(portVoltage(doc, connection.from))} strokeWidth="2" />

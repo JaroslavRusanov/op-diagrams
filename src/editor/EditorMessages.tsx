@@ -15,6 +15,8 @@ type Props = {
   targetAvailable: boolean
   incomplete: boolean
   unresolved: boolean
+  blockedRoutes: string
+  manualRoutes: string
   selectedCount: number
   error: string
 }
@@ -22,7 +24,7 @@ type Props = {
 export function EditorMessages(props: Props) {
   const { t } = useTranslation('editor')
   const { status, validationError, discardInvalid, placement, mode, pending, previewing,
-    nearbyCount, candidateIssue, targetAvailable, incomplete, unresolved, selectedCount, error } = props
+    nearbyCount, candidateIssue, targetAvailable, incomplete, unresolved, blockedRoutes, manualRoutes, selectedCount, error } = props
   const statusKey = status === 'saved' ? 'messages.status.saved' :
     status === 'empty' ? 'messages.status.empty' :
     status === 'invalid' ? 'messages.status.invalid' :
@@ -44,6 +46,8 @@ export function EditorMessages(props: Props) {
     <p className="editor-warning">{t('messages.warning')}</p>
     {incomplete ? <p className="editor-warning">{t('messages.incomplete')}</p> :
       unresolved && <p className="editor-warning">{t('messages.unresolved')}</p>}
+    {blockedRoutes && <p className="editor-error" role="alert">{t('messages.routeBlocked', { names: blockedRoutes })}</p>}
+    {manualRoutes && <p className="editor-warning" role="alert">{t('messages.routeManual', { names: manualRoutes })}</p>}
     <p className="editor-hint">{t('messages.hint.marquee')}</p>
     {selectedCount > 0 && <p className="editor-hint" role="status">{t('messages.selected', { count: selectedCount })}</p>}
     <p className="editor-hint">{t('messages.hint.normalPosition')}</p>

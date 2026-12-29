@@ -9,8 +9,8 @@ const device = (id: string, x: number, y: number): Document['devices'][number] =
 const cross: Document = { ...emptyDocument(), devices: [
   device('a', 0, 0), device('b', 20, 0), device('c', 10, -20), device('d', 10, 10),
 ], connections: [
-  { id: 'horizontal', from: { deviceId: 'a', portId: 'top' }, to: { deviceId: 'b', portId: 'top' }, route: { mode: 'auto' } },
-  { id: 'vertical', from: { deviceId: 'c', portId: 'top' }, to: { deviceId: 'd', portId: 'top' }, route: { mode: 'auto' } },
+  { id: 'horizontal', from: { deviceId: 'a', portId: 'top' }, to: { deviceId: 'b', portId: 'top' }, route: { mode: 'manual', via: [] } },
+  { id: 'vertical', from: { deviceId: 'c', portId: 'top' }, to: { deviceId: 'd', portId: 'top' }, route: { mode: 'manual', via: [] } },
 ] }
 
 describe('line crossing symbols', () => {
@@ -37,7 +37,7 @@ describe('line crossing symbols', () => {
 
   it('draws separated crossings and rejects crossings too close together', () => {
     const extra = (x: number): Document => ({ ...cross, devices: [...cross.devices, device('e', x, -20), device('f', x, 10)],
-      connections: [...cross.connections, { id: 'second', from: { deviceId: 'e', portId: 'top' }, to: { deviceId: 'f', portId: 'top' }, route: { mode: 'auto' } }] })
+      connections: [...cross.connections, { id: 'second', from: { deviceId: 'e', portId: 'top' }, to: { deviceId: 'f', portId: 'top' }, route: { mode: 'manual', via: [] } }] })
     expect(lineJumps(extra(15)).crossings).toEqual([{ x: 10, y: 0 }, { x: 15, y: 0 }])
     expect(lineJumps(extra(11)).crossings).toEqual([])
   })
@@ -47,7 +47,7 @@ describe('line crossing symbols', () => {
     expect(lineJumps(tContact).crossings).toEqual([])
     expect(lineJumps({ ...cross, devices: [...cross.devices, device('overlap', 10, -5)] }).crossings).toEqual([])
     const third: Document = { ...cross, devices: [...cross.devices, device('e', 10, -25), device('f', 10, 20)],
-      connections: [...cross.connections, { id: 'third', from: { deviceId: 'e', portId: 'top' }, to: { deviceId: 'f', portId: 'top' }, route: { mode: 'auto' } }] }
+      connections: [...cross.connections, { id: 'third', from: { deviceId: 'e', portId: 'top' }, to: { deviceId: 'f', portId: 'top' }, route: { mode: 'manual', via: [] } }] }
     expect(lineJumps(third).crossings).toEqual([])
   })
 

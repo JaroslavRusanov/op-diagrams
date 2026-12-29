@@ -4,6 +4,7 @@ import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
 import type { Voltage } from './voltage'
 
 export type Point = { x: number; y: number }
+export const MAX_ROUTE_POINTS = 200
 export type PortRef = { deviceId: string; portId: string }
 type Base = { id: string; name: string; position: Point; voltageKv: Voltage }
 export type Device =
@@ -122,7 +123,10 @@ export function moveSegment(points: Point[], index: number, coordinate: number):
   const vertical = a.x === b.x
   const movedA = vertical ? { x: coordinate, y: a.y } : { x: a.x, y: coordinate }
   const movedB = vertical ? { x: coordinate, y: b.y } : { x: b.x, y: coordinate }
-  return [...points.slice(1, index + 1), movedA, movedB, ...points.slice(index + 1, -1)]
+  const via = [...points.slice(1, index), movedA, movedB, ...points.slice(index + 2, -1)]
+  const orthogonal = [points[0]]
+  for (const point of via) appendOrthogonal(orthogonal, point)
+  return orthogonal.slice(1)
 }
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -199,7 +203,7 @@ export function parseDocument(value: unknown): Document {
     }
     let route: Connection['route']
     if (item.route.mode === 'auto' && only(item.route, ['mode'])) route = { mode: 'auto' }
-    else if (item.route.mode === 'manual' && only(item.route, ['mode', 'via']) && Array.isArray(item.route.via) && item.route.via.length <= 200 && item.route.via.every(p => routePoint(p) && only(p, ['x', 'y']))) {
+    else if (item.route.mode === 'manual' && only(item.route, ['mode', 'via']) && Array.isArray(item.route.via) && item.route.via.length <= MAX_ROUTE_POINTS && item.route.via.every(p => routePoint(p) && only(p, ['x', 'y']))) {
       const via = item.route.via as Point[]
       if (via.some((p, index) => index > 0 && p.x !== via[index - 1].x && p.y !== via[index - 1].y)) return fail()
       route = { mode: 'manual', via }

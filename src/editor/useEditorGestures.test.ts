@@ -115,4 +115,20 @@ describe('editor gesture coordinator', () => {
     expect(props.setMode).not.toHaveBeenCalled()
     expect(props.setPlacement).not.toHaveBeenCalled()
   })
+
+  it('rejects moving a segment when it would exceed the waypoint limit', () => {
+    const { props, gesture, draft } = fixture()
+    const points = [{ x: 0, y: 0 }]
+    for (let i = 1; i <= 201; i++) {
+      const last = points[i - 1]
+      points.push(i % 2 ? { x: last.x + 1, y: last.y } : { x: last.x, y: last.y + 1 })
+    }
+    gesture.drag = { kind: 'segment', id: 'line', start: { x: 0, y: 0 }, points, index: 0 }
+    const handlers = useEditorGestures(props)
+    const before = draft.getState().committed
+    handlers.movePointer(pointer(0, 5))
+    expect(props.setError).toHaveBeenCalledWith(expect.stringContaining('больше 200 точек'))
+    handlers.pointerUp(pointer(0, 5))
+    expect(draft.getState().doc).toEqual(before)
+  })
 })

@@ -4,7 +4,8 @@ import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
-import { connectionName, removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { connectionName, removeConnections, resolvePort, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { connectionRoute, previewRoute } from './editor/connectionRouting'
 import type { DraftStore } from './editor/draft'
 import { DeviceGlyph } from './editor/DeviceGlyph'
 import { GRID } from './editor/glyphGeometry'
@@ -29,6 +30,7 @@ import { useEditorGestures } from './editor/useEditorGestures'
 
 function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
   const { t } = useTranslation('editor')
+  const { t: tErrors } = useTranslation('errors')
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
   const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -204,7 +206,15 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const candidateIssue = previewFrom && candidate ? connectionIssue(targetDoc, previewFrom, candidate) : null
   const targetPoint = candidate && !candidateIssue ? resolvePort(targetDoc, candidate) : null
   const previewEnd = targetPoint ?? (drag?.kind === 'wire' ? hover : null)
-  const preview = pendingPoint && previewEnd ? routePoints(pendingPoint, previewEnd, { mode: 'auto' }) : []
+  const previewResult = previewFrom && pendingPoint && previewEnd
+    ? previewRoute(targetDoc, previewFrom, previewEnd, targetPoint ? candidate : null) : null
+  const preview = previewResult?.points ?? []
+  const routeIssues = doc.connections.map(connection => ({ connection, issue: connectionRoute(doc, connection).issue }))
+  const routeNames = (kind: 'manual' | 'auto') => routeIssues.filter(item =>
+    kind === 'manual' ? item.issue === 'manual' : item.issue === 'blocked' || item.issue === 'limit')
+    .map(item => connectionName(doc, item.connection)).slice(0, 3).join('; ')
+  const previewIssue = targetPoint && previewResult?.issue
+    ? tErrors(previewResult.issue === 'limit' ? 'connection.routeLimit' : 'connection.routeBlocked') : null
   const pointsText = (points: Point[]) => points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
 
   return <div className="editor-layout">
@@ -286,8 +296,9 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       </div>
       <EditorMessages status={status} validationError={validationError} discardInvalid={() => draft.getState().discardInvalid()}
         placement={!!placement} mode={mode} pending={pending} previewing={!!previewFrom && !!hoverExact}
-        nearbyCount={nearby.length} candidateIssue={candidateIssue} targetAvailable={!!targetPoint}
+        nearbyCount={nearby.length} candidateIssue={candidateIssue || previewIssue} targetAvailable={!!targetPoint && !previewIssue}
         incomplete={crossingCheck.incomplete || jumps.incomplete} unresolved={unresolvedCrossings.length > 0}
+        blockedRoutes={routeNames('auto')} manualRoutes={routeNames('manual')}
         selectedCount={selectedIds.length} error={error} />
     </div>
   </div>

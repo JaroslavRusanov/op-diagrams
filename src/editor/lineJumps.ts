@@ -1,5 +1,5 @@
 import { deviceBounds } from './marquee'
-import { resolvePort, routePoints } from './model'
+import { connectionRoute } from './connectionRouting'
 import type { Document, Point } from './model'
 import { GRID } from './glyphGeometry'
 
@@ -20,9 +20,7 @@ export function lineJumps(doc: Document): { paths: Map<string, string>; crossing
   const segments: Segment[] = []
   const routes = new Map<string, Point[]>()
   for (const connection of doc.connections) {
-    const from = resolvePort(doc, connection.from), to = resolvePort(doc, connection.to)
-    if (!from || !to) continue
-    const points = routePoints(from, to, connection.route)
+    const points = connectionRoute(doc, connection).points
     routes.set(connection.id, points)
     for (let i = 1; i < points.length; i++) {
       if (points[i - 1].x !== points[i].x || points[i - 1].y !== points[i].y) {

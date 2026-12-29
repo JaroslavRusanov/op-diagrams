@@ -34,7 +34,7 @@ describe('localized UI', () => {
     const html = renderToStaticMarkup(<EditorMessages status="empty" validationError={null}
       discardInvalid={noop} placement={false} mode="select" pending={null} previewing={false}
       nearbyCount={0} candidateIssue={null} targetAvailable={false} incomplete={false}
-      unresolved={false} selectedCount={2} error="" />)
+      unresolved={false} blockedRoutes="" manualRoutes="" selectedCount={2} error="" />)
     expect(html).toContain('Изменения будут сохраняться в этой вкладке.')
     expect(html).toContain('Выбрано элементов: 2.')
     expect(html).not.toContain('messages.')
