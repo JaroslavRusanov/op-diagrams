@@ -1,4 +1,5 @@
 import type { Device, Point } from './model'
+import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
 
 export function selectionRect(start: Point, end: Point) {
   return { left: Math.min(start.x, end.x), right: Math.max(start.x, end.x),
@@ -8,17 +9,18 @@ export function selectionRect(start: Point, end: Point) {
 export function deviceBounds(device: Device) {
   const { x, y } = device.position
   if (device.kind === 'busbar') return { left: x, right: x + device.length, top: y - 0.6, bottom: y + 0.6 }
+  if (device.kind === 'currentTransformer') {
+    const radius = CURRENT_TRANSFORMER_RADIUS / GRID
+    return { left: x - radius, right: x + 17.25 / GRID, top: y, bottom: y + 2 * radius }
+  }
   const size = device.kind === 'transformer' ? 2 : 1
   return { left: x - 2.5 * size, right: x + 2.5 * size, top: y, bottom: y + 10 * size }
 }
 
 export function selectDevices(devices: Device[], start: Point, end: Point): string[] {
   const rect = selectionRect(start, end)
-  const fullyInside = end.x >= start.x
   return devices.filter(device => {
     const bounds = deviceBounds(device)
-    return fullyInside
-      ? bounds.left >= rect.left && bounds.right <= rect.right && bounds.top >= rect.top && bounds.bottom <= rect.bottom
-      : bounds.left <= rect.right && bounds.right >= rect.left && bounds.top <= rect.bottom && bounds.bottom >= rect.top
+    return bounds.left <= rect.right && bounds.right >= rect.left && bounds.top <= rect.bottom && bounds.bottom >= rect.top
   }).map(device => device.id)
 }

@@ -1,10 +1,14 @@
 import type { Device } from './model'
 
 export const GRID = 10
+export const CURRENT_TRANSFORMER_RADIUS = 10.5
 
 export function labelPosition(device: Device) {
   const x = device.position.x * GRID
   const y = device.position.y * GRID
+  if (device.kind === 'currentTransformer') {
+    return { x: x + 17.25 + GRID, y: y + CURRENT_TRANSFORMER_RADIUS }
+  }
   if (device.kind === 'voltageTransformer') {
     return { x, y: y + 8 * GRID }
   }

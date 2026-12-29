@@ -7,6 +7,7 @@ import { LabelLines } from './LabelLines'
 import { LABEL_LINE_HEIGHT, labelLines } from './labelText'
 import { devicePortIds, isSwitch, portPosition, type Device } from './model'
 import { formatTransformerPower } from './power'
+import { deviceBounds } from './marquee'
 
 type Props = {
   devices: Device[]
@@ -33,21 +34,22 @@ export function DeviceLayer({ devices, selectedId, selectedIds, mode, zoom, edit
     const x = device.position.x * GRID, y = device.position.y * GRID
     const { x: labelX, y: labelY } = labelPosition(device)
     const size = device.kind === 'transformer' ? 2 : 1
+    const bounds = deviceBounds(device)
     return <g key={device.id}>
       <g className="editor-device" data-device-id={device.id} onPointerDown={event => onDevicePointerDown(event, device)}>
         <DeviceGlyph device={device} />
         {device.kind === 'busbar' ? <>
           <rect x={x} y={y - 12} width={device.length * GRID} height="24" fill="transparent" />
         </> : <>
-          <rect x={x - 25 * size} y={y} width={50 * size} height={100 * size} fill="transparent"
+          <rect x={bounds.left * GRID} y={bounds.top * GRID} width={(bounds.right - bounds.left) * GRID} height={(bounds.bottom - bounds.top) * GRID} fill="transparent"
             role={isSwitch(device) ? 'button' : undefined}
             aria-label={isSwitch(device) ? t('device.normalPositionAria', {
               label: tPalette(deviceLabels[device.kind]),
               position: device.normalPosition === 'closed' ? t('device.position.closed') : t('device.position.open'),
             }) : undefined} />
         </>}
-        {(selectedId === device.id || selectedIds.includes(device.id)) && <rect x={device.kind === 'busbar' ? x - 3 : x - 28 * size} y={device.kind === 'busbar' ? y - 9 : y - 3}
-          width={device.kind === 'busbar' ? device.length * GRID + 6 : 56 * size} height={device.kind === 'busbar' ? 18 : 100 * size + 6}
+        {(selectedId === device.id || selectedIds.includes(device.id)) && <rect x={device.kind === 'busbar' ? x - 3 : bounds.left * GRID - 3 * size} y={device.kind === 'busbar' ? y - 9 : bounds.top * GRID - 3}
+          width={device.kind === 'busbar' ? device.length * GRID + 6 : (bounds.right - bounds.left) * GRID + 6 * size} height={device.kind === 'busbar' ? 18 : (bounds.bottom - bounds.top) * GRID + 6}
           fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}
       </g>
       {device.kind === 'busbar' && selectedId === device.id && <rect x={x + device.length * GRID - 5} y={y - 10} width="10" height="20"

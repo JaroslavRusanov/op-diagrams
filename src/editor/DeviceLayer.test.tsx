@@ -18,7 +18,7 @@ describe('editor device layer', () => {
       { ...base, id: 'vt', kind: 'voltageTransformer', name: 'ТН\n1' },
     ]
     const html = renderToStaticMarkup(<svg><DeviceLayer {...props} devices={devices} /></svg>)
-    expect(html.match(/class="editor-port"/g)).toHaveLength(4)
+    expect(html.match(/class="editor-port"/g)).toHaveLength(5)
     expect(html).toContain('data-device-id="earth"')
     expect(html).toContain('Заземляющий разъединитель: нормальное положение отключён')
     expect(html).toContain('text-anchor="middle" dominant-baseline="hanging"')

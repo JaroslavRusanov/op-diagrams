@@ -25,7 +25,25 @@ describe('static primary equipment', () => {
     expect(resolvePort(doc, { deviceId: kind, portId: 'top' })).toEqual({ x: 2, y: 3 })
     expect(devicePortIds(device)).toEqual(kind === 'currentTransformer' ? ['top', 'bottom'] : ['top'])
     expect(resolvePort(doc, { deviceId: kind, portId: 'bottom' }))
-      .toEqual(kind === 'currentTransformer' ? { x: 2, y: 13 } : null)
+      .toEqual(kind === 'currentTransformer' ? { x: 2, y: 5.1 } : null)
+  })
+
+  it('renders the current transformer with two side strokes and ports at its top and bottom', () => {
+    const device = create('currentTransformer')
+    const html = renderToStaticMarkup(<svg><DeviceGlyph device={device} /></svg>)
+    expect(html).toContain('cx="20" cy="40.5" r="10.5"')
+    expect(html).toContain('d="M20 30v21"')
+    expect(html).toContain('d="M29.8 36.75h7.45 M29.8 44.25h7.45"')
+  })
+
+  it('preserves a manually routed connection at the fractional lower port', () => {
+    const doc = addPaletteDevice(addPaletteDevice(emptyDocument(), create('currentTransformer')), create('lineTermination'))
+    const connected = { ...doc, connections: [{
+      id: 'wire', from: { deviceId: 'currentTransformer', portId: 'bottom' },
+      to: { deviceId: 'lineTermination', portId: 'top' },
+      route: { mode: 'manual' as const, via: [{ x: 4, y: 5.1 }] },
+    }] }
+    expect(parseDocument(connected)).toEqual(connected)
   })
 
   it('renders cable and overhead terminations with distinct fill and persists their type', () => {

@@ -59,4 +59,20 @@ describe('prepareConnection', () => {
     expect(prepareConnection(occupied, source, null, { x: 0, y: 10 }, 0.3, null, null, () => 'new'))
       .toMatchObject({ kind: 'error', message: expect.stringContaining('уже подключён') })
   })
+
+  it('connects a cable termination to the lower earthing switch port after connecting its upper port', () => {
+    const connected: Document = {
+      ...emptyDocument(), schemaVersion: '1.6',
+      devices: [
+        { id: 'breaker', kind: 'breaker', name: '', position: { x: 0, y: 0 }, voltageKv: 10, normalPosition: 'closed' },
+        { id: 'earth', kind: 'earthingSwitch', name: '', position: { x: 10, y: 20 }, voltageKv: 10, normalPosition: 'open' },
+        { id: 'cable', kind: 'lineTermination', lineType: 'cable', name: '', position: { x: 20, y: 30 }, voltageKv: 10 },
+      ],
+      connections: [{ id: 'first', from: { deviceId: 'breaker', portId: 'bottom' }, to: { deviceId: 'earth', portId: 'top' }, route: { mode: 'auto' } }],
+    }
+    const result = prepareConnection(connected, { deviceId: 'earth', portId: 'bottom' }, null,
+      { x: 7, y: 21 }, 0.7, { deviceId: 'cable', portId: 'top' }, null, () => 'second')
+    expect(result.kind).toBe('ready')
+    if (result.kind === 'ready') expect(result.doc.connections).toHaveLength(2)
+  })
 })

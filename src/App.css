@@ -176,7 +176,7 @@ header .role-current {
 .editor-hint { color: #475569; }
 .editor-warning { color: #854d0e; }
 .editor-error { color: #b91c1c; }
-.editor-canvas { display: block; width: 100%; height: min(70vh, 700px); min-height: 350px; touch-action: none; background: white; }
+.editor-canvas { display: block; width: 100%; height: min(70vh, 700px); min-height: 350px; touch-action: none; user-select: none; -webkit-user-select: none; background: white; }
 .editor-zoom { align-self: center; min-width: 3em; text-align: center; }
 .scheme-preview { overflow: auto; }
 .scheme-preview svg { display: block; width: 100%; min-width: 700px; height: auto; }
@@ -184,7 +184,7 @@ header .role-current {
 .simulation-device:focus-visible { stroke: #2563eb; stroke-width: 2; }
 .editor-device, .editor-segment, .editor-port { cursor: pointer; }
 .editor-label { font: 13px Arial, sans-serif; fill: #111; cursor: text; }
-.editor-canvas textarea { width: 100%; height: 100%; box-sizing: border-box; resize: none; }
+.editor-canvas textarea { width: 100%; height: 100%; box-sizing: border-box; resize: none; user-select: text; -webkit-user-select: text; }
 .palette button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 .editor-workspace { min-width: 0; overflow-x: auto; }
 

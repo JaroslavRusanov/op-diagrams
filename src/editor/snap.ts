@@ -1,9 +1,9 @@
 import i18n from '../i18n'
-import { portPosition, portVoltage } from './model'
+import { devicePortIds, portPosition, portVoltage } from './model'
 import type { Device, Document, PortRef } from './model'
 
 function ports(device: Device): string[] {
-  return device.kind === 'busbar' ? device.taps.map(tap => tap.id) : device.kind === 'earthingSwitch' ? ['top'] : ['top', 'bottom']
+  return devicePortIds(device)
 }
 
 export type SnapResult =

@@ -126,15 +126,15 @@ describe('editor document', () => {
     expect(() => parseDocument({ ...value, devices: [{ ...devices[2], normalPosition: 'closed' }] })).toThrow()
   })
 
-  it('accepts earthing switches and separators in version 1.1 with one earthing port', () => {
+  it('accepts earthing switches and separators in version 1.1 with two earthing ports', () => {
     const base = { name: '', voltageKv: 10 as const, position: { x: 10, y: 10 }, normalPosition: 'open' as const }
     const value: Document = { ...emptyDocument(), schemaVersion: '1.1', devices: [
       { ...base, id: 'earth', kind: 'earthingSwitch' },
       { ...base, id: 'separator', kind: 'separator' },
     ] }
     expect(parseDocument(value)).toEqual(value)
-    expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 10, y: 10 })
-    expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toBeNull()
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 7, y: 9 })
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toEqual({ x: 7, y: 11 })
     expect(() => parseDocument({ ...value, schemaVersion: '1.0' })).toThrow()
   })
 

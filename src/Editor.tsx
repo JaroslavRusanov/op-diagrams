@@ -259,7 +259,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           </g>
           {marquee && (() => {
             const rect = selectionRect(marquee.start, marquee.end)
-            const color = marquee.end.x >= marquee.start.x ? '#2563eb' : '#16a34a'
+            const color = '#16a34a'
             return <rect x={rect.left * GRID} y={rect.top * GRID} width={(rect.right - rect.left) * GRID} height={(rect.bottom - rect.top) * GRID}
               fill={color} fillOpacity="0.16" stroke={color} strokeWidth={1.5 / camera.zoom} strokeDasharray={`${5 / camera.zoom} ${3 / camera.zoom}`} pointerEvents="none" />
           })()}

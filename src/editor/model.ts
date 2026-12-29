@@ -1,5 +1,6 @@
 import i18n from '../i18n'
 import { isVoltage } from './voltage'
+import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
 import type { Voltage } from './voltage'
 
 export type Point = { x: number; y: number }
@@ -33,7 +34,7 @@ export function isSwitch(device: Device): device is Extract<Device, { normalPosi
 
 export function devicePortIds(device: Device): string[] {
   if (device.kind === 'busbar') return device.taps.map(tap => tap.id)
-  return device.kind === 'earthingSwitch' || device.kind === 'surgeArrester' ||
+  return device.kind === 'earthingSwitch' ? ['top', 'bottom'] : device.kind === 'surgeArrester' ||
     device.kind === 'voltageTransformer' || device.kind === 'lineTermination' ? ['top'] : ['top', 'bottom']
 }
 
@@ -64,6 +65,8 @@ export function portPosition(device: Device, portId: string): Point | null {
   }
   if (portId !== 'top' && portId !== 'bottom') return null
   if (!devicePortIds(device).includes(portId)) return null
+  if (device.kind === 'earthingSwitch') return { x: device.position.x - 3, y: device.position.y + (portId === 'top' ? -1 : 1) }
+  if (device.kind === 'currentTransformer') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? 2 * CURRENT_TRANSFORMER_RADIUS / GRID : 0) }
   return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? (device.kind === 'transformer' ? 20 : 10) : 0) }
 }
 
@@ -112,6 +115,9 @@ const id = (value: unknown): value is string => typeof value === 'string' && val
 const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
 const integer = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= 10000
 const point = (value: unknown): value is Point => object(value) && integer(value.x) && integer(value.y)
+const routePoint = (value: unknown): value is Point => object(value) &&
+  typeof value.x === 'number' && Number.isFinite(value.x) && Math.abs(value.x) <= 10000 &&
+  typeof value.y === 'number' && Number.isFinite(value.y) && Math.abs(value.y) <= 10000
 const ref = (value: unknown): value is PortRef => object(value) && id(value.deviceId) && id(value.portId)
 const only = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key))
 
@@ -176,7 +182,7 @@ export function parseDocument(value: unknown): Document {
     }
     let route: Connection['route']
     if (item.route.mode === 'auto' && only(item.route, ['mode'])) route = { mode: 'auto' }
-    else if (item.route.mode === 'manual' && only(item.route, ['mode', 'via']) && Array.isArray(item.route.via) && item.route.via.length <= 200 && item.route.via.every(p => point(p) && only(p, ['x', 'y']))) {
+    else if (item.route.mode === 'manual' && only(item.route, ['mode', 'via']) && Array.isArray(item.route.via) && item.route.via.length <= 200 && item.route.via.every(p => routePoint(p) && only(p, ['x', 'y']))) {
       const via = item.route.via as Point[]
       if (via.some((p, index) => index > 0 && p.x !== via[index - 1].x && p.y !== via[index - 1].y)) return fail()
       route = { mode: 'manual', via }

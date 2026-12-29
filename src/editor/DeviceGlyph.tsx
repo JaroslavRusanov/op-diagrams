@@ -1,8 +1,8 @@
-import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CableTermination, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, CurrentTransformer, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, Fuse, FuseOpen, SeparatorClosed, SeparatorOpen, SurgeArrester, TwoWindingTransformer, VoltageTransformer } from '../fragment/Symbols'
+import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CableTermination, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, Fuse, FuseOpen, SeparatorClosed, SeparatorOpen, SurgeArrester, TwoWindingTransformer, VoltageTransformer } from '../fragment/Symbols'
 import { isSwitch, type Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
-import { GRID } from './glyphGeometry'
+import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
 
 export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, showDeviation = false }: { device: Device; position?: 'open' | 'closed' | 'unknown'; showNormalWhenUnknown?: boolean; showDeviation?: boolean }) {
   const x = device.position.x * GRID
@@ -12,6 +12,14 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
       <rect x={x} y={y - 6} width={device.length * GRID} height="12" fill={voltageColors[device.voltageKv]} />
       {device.taps.map(tap => <circle key={tap.id} cx={x + tap.offset * GRID} cy={y} r="4" fill="white" />)}
     </>
+  }
+  if (device.kind === 'currentTransformer') {
+    const cy = y + CURRENT_TRANSFORMER_RADIUS
+    return <g fill="none" stroke={voltageColors[device.voltageKv]} strokeWidth="2">
+      <circle cx={x} cy={cy} r={CURRENT_TRANSFORMER_RADIUS} />
+      <path d={`M${x} ${y}v${2 * CURRENT_TRANSFORMER_RADIUS}`} />
+      <path d={`M${x + 9.8} ${cy - 3.75}h7.45 M${x + 9.8} ${cy + 3.75}h7.45`} />
+    </g>
   }
   const size = device.kind === 'transformer' ? 2 : 1
   const unknown = position === 'unknown'
@@ -23,10 +31,9 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
       ...(device.kind === 'transformer' ? { '--symbol-secondary': voltageColors[device.secondaryVoltageKv ?? 0.4] } : {}) } as CSSProperties}>
     {device.kind === 'transformer' ? <><TwoWindingTransformer /><path d="M50 0V8" stroke={voltageColors[device.voltageKv]} strokeWidth="2" /><path d="M50 80V100" stroke={voltageColors[device.secondaryVoltageKv ?? 0.4]} strokeWidth="2" /></> : !isSwitch(device) ? <>
       {device.kind === 'surgeArrester' ? <SurgeArrester /> :
-        device.kind === 'currentTransformer' ? <CurrentTransformer /> :
         device.kind === 'voltageTransformer' ? <VoltageTransformer /> :
         device.kind === 'lineTermination' ? <CableTermination lineType={device.lineType} /> : null}
-      <path d={device.kind === 'lineTermination' ? 'M50 0V8' : device.kind === 'currentTransformer' ? 'M50 0V4 M50 96V100' : 'M50 0V4'}
+      <path d={device.kind === 'lineTermination' ? 'M50 0V8' : 'M50 0V4'}
         stroke={voltageColors[device.voltageKv]} strokeWidth="2" />
     </> : <>
       {device.kind === 'breaker' ? (state === 'closed' ? <BreakerClosed {...indicator} /> : <BreakerOpen {...indicator} />) :
@@ -37,7 +44,7 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
         device.kind === 'fuse' ? (state === 'closed' ? <Fuse {...indicator} /> : state === 'open' ? <FuseOpen {...indicator} /> : null) :
         device.carriagePosition === 'repair' ? <CarriageRepair {...indicator} /> : device.carriagePosition === 'test' ? <CarriageTest {...indicator} /> :
         state === 'closed' ? <CarriageClosed {...indicator} /> : <CarriageOpen {...indicator} />}
-      <path d={device.kind === 'earthingSwitch' ? 'M50 0V4' : 'M50 0V4 M50 96V100'} stroke={voltageColors[device.voltageKv]} strokeWidth="2" />
+      <path d={device.kind === 'earthingSwitch' ? 'M50 4V0H20 M20 -10V10' : 'M50 0V4 M50 96V100'} stroke={voltageColors[device.voltageKv]} strokeWidth="2" fill="none" />
       {!unknown && showDeviation && position !== undefined && position !== device.normalPosition &&
         <text x="23" y="52" textAnchor="end" stroke="none" fill="#111" fontSize="18">?</text>}
     </>}
