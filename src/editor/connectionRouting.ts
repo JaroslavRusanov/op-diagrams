@@ -49,7 +49,8 @@ function crossesTerminal(points: Point[], box: Bounds | null, atStart: boolean, 
     if (!index || !crosses(points[index - 1], point, box)) return false
     const adjacent = atStart ? index === 1 : index === points.length - 1
     const outside = atStart ? point : points[index - 1]
-    return !(adjacent && inside(terminal, box) && !inside(outside, box) && terminal.x === outside.x)
+    const straightExit = terminal.x === outside.x || terminal.y === outside.y
+    return !(adjacent && inside(terminal, box) && !inside(outside, box) && straightExit)
   })
 }
 
@@ -153,8 +154,27 @@ function findPath(start: Point, end: Point, boxes: Bounds[]): RoutedConnection {
   return { points: [], issue: 'blocked' }
 }
 
-function exits(point: Point, box: Bounds | null, busbar: boolean): Point[] {
-  return box && (busbar || inside(point, box)) ? [{ x: point.x, y: box.top }, { x: point.x, y: box.bottom }] : [point]
+type ExitSide = 'top' | 'bottom' | 'left' | 'right'
+
+function inflate(box: Bounds): Bounds {
+  return { left: box.left - CLEARANCE, right: box.right + CLEARANCE,
+    top: box.top - CLEARANCE, bottom: box.bottom + CLEARANCE }
+}
+
+function exitSides(point: Point, box: Bounds, busbar: boolean, portId: string | null): ExitSide[] {
+  if (busbar) return ['top', 'bottom']
+  if (portId === 'bottom' && point.y < box.bottom) {
+    if (point.x <= box.left) return ['left']
+    if (point.x >= box.right) return ['right']
+  }
+  return [portId === 'bottom' ? 'bottom' : 'top']
+}
+
+function exits(point: Point, box: Bounds | null, sides: ExitSide[]): Point[] {
+  if (!box) return [point]
+  return sides.map(side => side === 'top' ? { x: point.x, y: box.top }
+    : side === 'bottom' ? { x: point.x, y: box.bottom }
+      : side === 'left' ? { x: box.left, y: point.y } : { x: box.right, y: point.y })
 }
 
 function searchNearby(start: Point, end: Point, boxes: Bounds[]): RoutedConnection {
@@ -173,7 +193,7 @@ function searchNearby(start: Point, end: Point, boxes: Bounds[]): RoutedConnecti
 }
 
 function automaticRoute(start: Point, end: Point, boxes: Bounds[], startBox: Bounds | null, endBox: Bounds | null,
-  startBus: boolean, endBus: boolean): RoutedConnection {
+  startBus: boolean, endBus: boolean, startPort: string | null, endPort: string | null): RoutedConnection {
   const original = routePoints(start, end, { mode: 'auto' })
   const clear = (points: Point[]) => !intersects(points, boxes) &&
     !crossesTerminal(points, startBox, true, startBus) && !crossesTerminal(points, endBox, false, endBus)
@@ -186,20 +206,21 @@ function automaticRoute(start: Point, end: Point, boxes: Bounds[], startBox: Bou
     }
     return { points: original, issue: null }
   }
-  const searchBox = (box: Bounds, busbar: boolean): Bounds => busbar
-    ? { ...box, left: box.left - 0.01, right: box.right + 0.01 } : box
-  const allBoxes = [...boxes, ...(startBox ? [searchBox(startBox, startBus)] : []),
-    ...(endBox ? [searchBox(endBox, endBus)] : [])]
+  const startZone = startBox ? inflate(startBox) : null
+  const endZone = endBox ? inflate(endBox) : null
+  const allBoxes = [...boxes, ...(startZone ? [startZone] : []), ...(endZone ? [endZone] : [])]
+  const startSides = startBox ? exitSides(start, startBox, startBus, startPort) : []
+  const endSides = endBox ? exitSides(end, endBox, endBus, endPort) : []
   let best: Point[] | null = null
   let limited = false
-  for (const a of exits(start, startBox, startBus)) for (const b of exits(end, endBox, endBus)) {
-    if (intersects([start, a], [...boxes, ...(endBox ? [endBox] : [])]) ||
-        intersects([b, end], [...boxes, ...(startBox ? [startBox] : [])])) continue
+  for (const a of exits(start, startZone, startSides)) for (const b of exits(end, endZone, endSides)) {
+    if (intersects([start, a], [...boxes, ...(endZone ? [endZone] : [])]) ||
+        intersects([b, end], [...boxes, ...(startZone ? [startZone] : [])])) continue
     const result = searchNearby(a, b, allBoxes)
     if (result.issue === 'limit') limited = true
     if (result.issue) continue
     const points = simplify([start, ...result.points, end])
-    if (crossesTerminal(points, startBox, true, startBus) || crossesTerminal(points, endBox, false, endBus)) continue
+    if (crossesTerminal(points, startZone, true, startBus) || crossesTerminal(points, endZone, false, endBus)) continue
     const length = (route: Point[]) => route.slice(1).reduce((sum, point, i) =>
       sum + Math.abs(point.x - route[i].x) + Math.abs(point.y - route[i].y), 0)
     if (!best || length(points) < length(best) || (length(points) === length(best) && points.length < best.length)) best = points
@@ -222,7 +243,7 @@ export function connectionRoute(doc: Document, connection: Connection): RoutedCo
   const collision = intersects(points, boxes) || crossesTerminal(points, startBox, true, startBus) || crossesTerminal(points, endBox, false, endBus)
   const result: RoutedConnection = connection.route.mode === 'manual'
     ? { points, issue: collision ? 'manual' : null }
-    : automaticRoute(start, end, boxes, startBox, endBox, startBus, endBus)
+    : automaticRoute(start, end, boxes, startBox, endBox, startBus, endBus, connection.from.portId, connection.to.portId)
   routes.set(connection.id, result)
   return result
 }
@@ -233,5 +254,6 @@ export function previewRoute(doc: Document, from: PortRef, end: Point, target?: 
   const boxes = obstacles(doc, { from, to: target ?? { deviceId: '', portId: '' } })
   const startBus = doc.devices.some(device => device.id === from.deviceId && device.kind === 'busbar')
   const endBus = doc.devices.some(device => device.id === target?.deviceId && device.kind === 'busbar')
-  return automaticRoute(start, end, boxes, terminalBounds(doc, from), terminalBounds(doc, target ?? null), startBus, endBus)
+  return automaticRoute(start, end, boxes, terminalBounds(doc, from), terminalBounds(doc, target ?? null), startBus, endBus,
+    from.portId, target?.portId ?? null)
 }

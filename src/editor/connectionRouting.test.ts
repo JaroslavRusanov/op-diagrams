@@ -80,6 +80,24 @@ describe('connection routing around equipment', () => {
     expect(connectionRoute({ ...vertical, connections: [manual] }, manual).issue).toBe('manual')
   })
 
+  it('keeps clearance from connected devices when a route needs rerouting', () => {
+    const earth: Device = {
+      id: 'earth', kind: 'earthingSwitch', name: '', voltageKv: 10,
+      position: { x: 10, y: 20 }, normalPosition: 'open',
+    }
+    const value: Document = { ...emptyDocument(), devices: [earth, device('b', 30, 20)],
+      connections: [{ id: 'wire', from: { deviceId: 'earth', portId: 'bottom' },
+        to: { deviceId: 'b', portId: 'top' }, route: { mode: 'auto' } }] }
+    const route = connectionRoute(value, value.connections[0])
+    expect(route.issue).toBeNull()
+    const box = deviceBounds(earth)
+    for (const point of route.points) {
+      if (point.x === 7 && point.y === 21) continue
+      expect(point.x <= box.left - 1 || point.x >= box.right + 1 ||
+        point.y <= box.top - 1 || point.y >= box.bottom + 1).toBe(true)
+    }
+  })
+
   it('leaves a busbar tap vertically instead of running along the busbar', () => {
     const bus: Device = { id: 'bus', kind: 'busbar', name: '', voltageKv: 10,
       position: { x: 0, y: 0 }, length: 20, taps: [{ id: 'tap', offset: 10 }] }

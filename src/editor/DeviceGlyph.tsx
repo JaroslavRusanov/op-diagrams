@@ -2,7 +2,7 @@ import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpe
 import { isSwitch, type Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
-import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
+import { CURRENT_TRANSFORMER_RADIUS, CURRENT_TRANSFORMER_STROKE_LENGTH, CURRENT_TRANSFORMER_STROKE_OFFSET, CURRENT_TRANSFORMER_STROKE_X, GRID } from './glyphGeometry'
 import { tapNumberLayout } from './tapNumberLayout'
 
 export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, showDeviation = false }: { device: Device; position?: 'open' | 'closed' | 'unknown'; showNormalWhenUnknown?: boolean; showDeviation?: boolean }) {
@@ -25,7 +25,7 @@ export function DeviceGlyph({ device, position, showNormalWhenUnknown = false, s
     return <g fill="none" stroke={voltageColors[device.voltageKv]} strokeWidth="2">
       <circle cx={x} cy={cy} r={CURRENT_TRANSFORMER_RADIUS} />
       <path d={`M${x} ${y}v${2 * CURRENT_TRANSFORMER_RADIUS}`} />
-      <path d={`M${x + 9.8} ${cy - 3.75}h7.45 M${x + 9.8} ${cy + 3.75}h7.45`} />
+      <path d={`M${x + CURRENT_TRANSFORMER_STROKE_X} ${cy - CURRENT_TRANSFORMER_STROKE_OFFSET}h${CURRENT_TRANSFORMER_STROKE_LENGTH} M${x + CURRENT_TRANSFORMER_STROKE_X} ${cy + CURRENT_TRANSFORMER_STROKE_OFFSET}h${CURRENT_TRANSFORMER_STROKE_LENGTH}`} />
     </g>
   }
   const size = device.kind === 'transformer' ? 2 : 1

@@ -1,6 +1,6 @@
 import i18n from '../i18n'
 import { isVoltage } from './voltage'
-import { CURRENT_TRANSFORMER_RADIUS, GRID } from './glyphGeometry'
+import { CURRENT_TRANSFORMER_RADIUS, GRID, LINE_TERMINATION_BOTTOM } from './glyphGeometry'
 import type { Voltage } from './voltage'
 
 export type Point = { x: number; y: number }
@@ -89,7 +89,7 @@ export function portPosition(device: Device, portId: string): Point | null {
   if (!devicePortIds(device).includes(portId)) return null
   if (device.kind === 'earthingSwitch') return { x: device.position.x - 3, y: device.position.y + (portId === 'top' ? -1 : 1) }
   if (device.kind === 'currentTransformer') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? 2 * CURRENT_TRANSFORMER_RADIUS / GRID : 0) }
-  if (device.kind === 'lineTermination') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? 6.7 : 0) }
+  if (device.kind === 'lineTermination') return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? LINE_TERMINATION_BOTTOM : 0) }
   return { x: device.position.x, y: device.position.y + (portId === 'bottom' ? (device.kind === 'transformer' ? 20 : 10) : 0) }
 }
 
