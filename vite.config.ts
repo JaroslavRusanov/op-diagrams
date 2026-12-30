@@ -28,5 +28,5 @@ function protectOrigins(): Plugin {
 export default defineConfig({
   plugins: [protectOrigins(), react()],
   server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/origins/**'] } },
-  test: { setupFiles: ['./src/i18n/setup.ts'] },
+  test: { setupFiles: ['./tests/setup.ts'] },
 })
