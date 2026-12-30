@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { GRID, LINE_TERMINATION_BOTTOM } from '../editor/glyphGeometry'
+import { GRID, LINE_TERMINATION_BOTTOM } from './glyphGeometry'
 
 const purple = 'var(--symbol-primary, #6600CC)'
 const grey = 'var(--symbol-secondary, #7F7F7F)'

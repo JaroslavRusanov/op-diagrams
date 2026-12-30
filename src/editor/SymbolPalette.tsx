@@ -3,9 +3,9 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatNumber } from '../i18n/format'
 import { symbols } from './symbolCatalog'
-import { voltageColors, voltages } from '../editor/voltage'
-import type { Voltage } from '../editor/voltage'
-import { PALETTE_MIME, paletteEntries, type PaletteSelection } from '../editor/palette'
+import { voltageColors, voltages } from './voltage'
+import type { Voltage } from './voltage'
+import { PALETTE_MIME, paletteEntries, type PaletteSelection } from './palette'
 
 export default function SymbolPalette({ onAdd }: { onAdd: (selection: PaletteSelection) => void }) {
   const { t } = useTranslation('palette')

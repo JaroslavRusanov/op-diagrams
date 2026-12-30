@@ -21,7 +21,7 @@ description: >
 ## 2. Стек отрисовки
 
 - Схемы рисуем **в SVG** — пока это основной способ выпуска схем.
-- SVG-фрагменты оформляем React-компонентами в `src/fragment/`; геометрия —
+- SVG-компоненты редактора и УГО находятся в `src/editor/`; геометрия —
   обычные `<line>`, `<rect>`, `<circle>`, `<polyline>`, `<text>`.
 - **Konva для выпуска схем не используем.** Старый Konva-редактор
   (`src/Editor.tsx`, `src/devices.tsx`) остаётся только вспомогательным
@@ -56,6 +56,6 @@ description: >
 - `skills/skill.md` — этот файл, общие правила проекта (ID скилла в OpenCode — `skill`).
 - `skills/skill.scheme.md` — правила отрисовки схем по ГОСТ Р 56303-2014
   (ID скилла в OpenCode — `skill.scheme`).
-- `src/fragment/FragmentScheme.tsx` — иллюстративный SVG-фрагмент 10/0,4 кВ.
+- `src/editor/Symbols.tsx` — SVG-компоненты УГО редактора.
 - `origins/` — исходные материалы (PDF ГОСТ, схема, таблица цветов).
 

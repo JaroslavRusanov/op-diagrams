@@ -7,7 +7,7 @@ import { devicePortIds, emptyDocument, isSwitch, parseDocument, portVoltage, res
 import { createOperationalStore } from '../../src/editor/operationalStore'
 import { addPaletteDevice, paletteDevice, paletteEntries } from '../../src/editor/palette'
 import { applyDeviceProperties, updateDeviceProperties } from '../../src/editor/properties'
-import { symbols } from '../../src/fragment/symbolCatalog'
+import { symbols } from '../../src/editor/symbolCatalog'
 import { memoryStorage } from '../fixtures/draftStorage'
 
 const kinds = ['surgeArrester', 'currentTransformer', 'voltageTransformer', 'lineTermination'] as const

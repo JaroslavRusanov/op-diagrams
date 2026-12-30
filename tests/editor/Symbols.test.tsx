@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ThreeWindingTransformer, SplitWindingTransformer, DisconnectorClosed, DisconnectorOpen, CarriageRepair } from '../../src/fragment/Symbols'
-import { symbols } from '../../src/fragment/symbolCatalog'
+import { ThreeWindingTransformer, SplitWindingTransformer, DisconnectorClosed, DisconnectorOpen, CarriageRepair } from '../../src/editor/Symbols'
+import { symbols } from '../../src/editor/symbolCatalog'
 
 describe('symbol catalogue', () => {
   it('contains 48 distinct, renderable entries', () => {

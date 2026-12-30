@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18n, { resources } from '../../src/i18n/index'
 import { deviceLabels } from '../../src/editor/deviceLabels'
-import { symbols } from '../../src/fragment/symbolCatalog'
+import { symbols } from '../../src/editor/symbolCatalog'
 import { emptyDocument, parseDocument } from '../../src/editor/model'
 import { applyDeviceProperties } from '../../src/editor/properties'
 import { connectionIssue } from '../../src/editor/connectionTarget'

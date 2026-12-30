@@ -1,4 +1,4 @@
-import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CableTermination, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, Fuse, FuseOpen, SeparatorClosed, SeparatorOpen, SurgeArrester, TwoWindingTransformer, VoltageTransformer } from '../fragment/Symbols'
+import { AutomaticBreakerClosed, AutomaticBreakerOpen, BreakerClosed, BreakerOpen, CableTermination, CarriageClosed, CarriageOpen, CarriageRepair, CarriageTest, DisconnectorClosed, DisconnectorOpen, EarthingSwitchClosed, EarthingSwitchOpen, Fuse, FuseOpen, SeparatorClosed, SeparatorOpen, SurgeArrester, TwoWindingTransformer, VoltageTransformer } from './Symbols'
 import { isSwitch, type Device } from './model'
 import type { CSSProperties } from 'react'
 import { voltageColors } from './voltage'
