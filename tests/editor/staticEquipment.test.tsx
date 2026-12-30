@@ -7,7 +7,7 @@ import { devicePortIds, emptyDocument, isSwitch, parseDocument, portVoltage, res
 import { createOperationalStore } from '../../src/editor/operationalStore'
 import { addPaletteDevice, paletteDevice, paletteEntries } from '../../src/editor/palette'
 import { applyDeviceProperties, updateDeviceProperties } from '../../src/editor/properties'
-import { symbols } from '../../src/editor/symbolCatalog'
+import { getSymbol } from '../../src/editor/symbolCatalog'
 import { memoryStorage } from '../fixtures/draftStorage'
 
 const kinds = ['surgeArrester', 'currentTransformer', 'voltageTransformer', 'lineTermination'] as const
@@ -80,7 +80,7 @@ describe('static primary equipment', () => {
     }
     for (const kind of kinds) {
       const entry = paletteEntries.find(item => item.kind === kind)
-      expect(entry && i18n.t(`palette:${symbols[entry.index].nameKey}`)).toBe(labels[kind])
+      expect(entry && i18n.t(`palette:${getSymbol(entry.symbol).nameKey}`)).toBe(labels[kind])
     }
   })
 })

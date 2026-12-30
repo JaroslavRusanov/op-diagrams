@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ThreeWindingTransformer, SplitWindingTransformer, DisconnectorClosed, DisconnectorOpen, CarriageRepair } from '../../src/editor/Symbols'
-import { symbols } from '../../src/editor/symbolCatalog'
+import * as S from '../../src/editor/Symbols'
+import { getSymbol, symbols } from '../../src/editor/symbolCatalog'
+import { paletteEntries } from '../../src/editor/palette'
 
 describe('symbol catalogue', () => {
   it('contains 48 distinct, renderable entries', () => {
@@ -20,5 +22,28 @@ describe('symbol catalogue', () => {
     expect(render(<DisconnectorClosed />)).toContain('M50 36V54')
     expect(render(<DisconnectorOpen />)).toContain('M39 45H61')
     expect(render(<CarriageRepair />)).toContain('x="32"')
+  })
+
+  it('maps every palette device to its intended symbol', () => {
+    expect(paletteEntries.map(({ kind, symbol }) => [kind, getSymbol(symbol).nameKey])).toEqual([
+      ['busbar', 'symbols.busbar'],
+      ['breaker', 'symbols.breakerClosed'],
+      ['carriage', 'symbols.carriageClosed'],
+      ['disconnector', 'symbols.disconnectorClosed'],
+      ['separator', 'symbols.separatorClosed'],
+      ['earthingSwitch', 'symbols.earthingSwitchOpen'],
+      ['transformer', 'symbols.twoWindingTransformer'],
+      ['automaticBreaker', 'symbols.automaticBreakerClosed'],
+      ['fuse', 'symbols.fuse'],
+      ['surgeArrester', 'symbols.surgeArrester'],
+      ['currentTransformer', 'symbols.currentTransformer'],
+      ['voltageTransformer', 'symbols.voltageTransformer'],
+      ['lineTermination', 'symbols.cableTermination'],
+    ])
+    expect(paletteEntries.map(({ symbol }) => getSymbol(symbol).Component)).toEqual([
+      S.Busbar, S.BreakerClosed, S.CarriageClosed, S.DisconnectorClosed, S.SeparatorClosed,
+      S.EarthingSwitchOpen, S.TwoWindingTransformer, S.AutomaticBreakerClosed, S.Fuse,
+      S.SurgeArrester, S.CurrentTransformer, S.VoltageTransformer, S.CableTermination,
+    ])
   })
 })

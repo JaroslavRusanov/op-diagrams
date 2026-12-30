@@ -51,3 +51,11 @@ export const symbols = [
   { nameKey: 'symbols.fuse', Component: S.Fuse },
   { nameKey: 'symbols.couplingFilter', Component: S.CouplingFilter },
 ] as const satisfies readonly { nameKey: string; Component: ComponentType }[]
+
+export type SymbolKey = typeof symbols[number]['nameKey']
+
+export function getSymbol(key: SymbolKey) {
+  const symbol = symbols.find(item => item.nameKey === key)
+  if (!symbol) throw new Error(`Unknown symbol: ${key}`)
+  return symbol
+}

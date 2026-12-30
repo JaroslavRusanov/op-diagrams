@@ -15,14 +15,14 @@ describe('palette devices', () => {
   })
 
   it('offers only the closed carriage in work position and keeps existing documents readable', () => {
-    expect(paletteEntries.filter(entry => entry.kind.startsWith('carriage'))).toEqual([{ kind: 'carriage', index: 26 }])
+    expect(paletteEntries.filter(entry => entry.kind.startsWith('carriage'))).toEqual([{ kind: 'carriage', symbol: 'symbols.carriageClosed' }])
     expect(isPaletteSelection({ kind: 'carriage', voltageKv: 10 })).toBe(true)
     for (const kind of ['carriage', 'carriage-repair', 'carriage-test'] as const) {
       if (kind !== 'carriage') expect(isPaletteSelection({ kind, voltageKv: 10 })).toBe(false)
       const doc = addPaletteDevice(emptyDocument(), deviceFor(kind, 10))
       expect(parseDocument(doc).devices[0]).toMatchObject({ kind: 'carriage' })
     }
-    expect(paletteEntries.find(entry => entry.kind === 'earthingSwitch')?.index).toBe(33)
+    expect(paletteEntries.find(entry => entry.kind === 'earthingSwitch')?.symbol).toBe('symbols.earthingSwitchOpen')
   })
 
   it('selects the schema version without downgrading an existing document', () => {
