@@ -5,7 +5,7 @@
 This security policy applies to the `op-diagrams` project, including:
 
 - React and TypeScript application code.
-- SVG and Konva rendering.
+- SVG rendering.
 - Electrical scheme definitions and operational state.
 - Zustand stores and browser persistence.
 - Authentication and authorization mechanisms.

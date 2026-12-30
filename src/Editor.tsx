@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore, type StoreApi } from 'zustand'
-import SymbolPalette from './fragment/SymbolPalette'
+import SymbolPalette from './editor/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
 import { connectionName, removeConnections, resolvePort, type Device, type Document, type Point, type PortRef } from './editor/model'

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { GRID, LINE_TERMINATION_BOTTOM } from '../editor/glyphGeometry'
+import { GRID, LINE_TERMINATION_BOTTOM } from './glyphGeometry'
+import { voltageColors } from './voltage'
 
-const purple = 'var(--symbol-primary, #6600CC)'
-const grey = 'var(--symbol-secondary, #7F7F7F)'
+const purple = `var(--symbol-primary, ${voltageColors[10]})`
+const grey = `var(--symbol-secondary, ${voltageColors[0.4]})`
 
 function Frame({ children }: { children: ReactNode }) {
   return <g fill="none" stroke={purple} strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter">{children}</g>

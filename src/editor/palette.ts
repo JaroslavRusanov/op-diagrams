@@ -1,6 +1,7 @@
 import { voltages } from './voltage'
 import type { Voltage } from './voltage'
 import { withTransformerVoltages, type Device, type Document, type Point } from './model'
+import type { SymbolKey } from './symbolCatalog'
 
 export const PALETTE_MIME = 'application/x-scheme-device'
 
@@ -31,20 +32,20 @@ export function addPaletteDevice(previous: Document, device: Device): Document {
   devices: [...previous.devices, device] }
 }
 
-export const paletteEntries: { kind: PaletteKind; index: number }[] = [
-  { kind: 'busbar', index: 0 },
-  { kind: 'breaker', index: 24 },
-  { kind: 'carriage', index: 26 },
-  { kind: 'disconnector', index: 30 },
-  { kind: 'separator', index: 35 },
-  { kind: 'earthingSwitch', index: 33 },
-  { kind: 'transformer', index: 5 },
-  { kind: 'automaticBreaker', index: 37 },
-  { kind: 'fuse', index: 46 },
-  { kind: 'surgeArrester', index: 40 },
-  { kind: 'currentTransformer', index: 15 },
-  { kind: 'voltageTransformer', index: 16 },
-  { kind: 'lineTermination', index: 3 },
+export const paletteEntries: { kind: PaletteKind; symbol: SymbolKey }[] = [
+  { kind: 'busbar', symbol: 'symbols.busbar' },
+  { kind: 'breaker', symbol: 'symbols.breakerClosed' },
+  { kind: 'carriage', symbol: 'symbols.carriageClosed' },
+  { kind: 'disconnector', symbol: 'symbols.disconnectorClosed' },
+  { kind: 'separator', symbol: 'symbols.separatorClosed' },
+  { kind: 'earthingSwitch', symbol: 'symbols.earthingSwitchOpen' },
+  { kind: 'transformer', symbol: 'symbols.twoWindingTransformer' },
+  { kind: 'automaticBreaker', symbol: 'symbols.automaticBreakerClosed' },
+  { kind: 'fuse', symbol: 'symbols.fuse' },
+  { kind: 'surgeArrester', symbol: 'symbols.surgeArrester' },
+  { kind: 'currentTransformer', symbol: 'symbols.currentTransformer' },
+  { kind: 'voltageTransformer', symbol: 'symbols.voltageTransformer' },
+  { kind: 'lineTermination', symbol: 'symbols.cableTermination' },
 ]
 
 export function isPaletteSelection(value: unknown): value is PaletteSelection {

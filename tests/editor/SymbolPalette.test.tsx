@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import SymbolPalette from '../../src/fragment/SymbolPalette'
+import SymbolPalette from '../../src/editor/SymbolPalette'
 import { isPaletteSelection, paletteEntries } from '../../src/editor/palette'
 
 describe('voltage palette', () => {

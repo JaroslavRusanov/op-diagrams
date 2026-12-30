@@ -2,10 +2,10 @@ import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatNumber } from '../i18n/format'
-import { symbols } from './symbolCatalog'
-import { voltageColors, voltages } from '../editor/voltage'
-import type { Voltage } from '../editor/voltage'
-import { PALETTE_MIME, paletteEntries, type PaletteSelection } from '../editor/palette'
+import { getSymbol } from './symbolCatalog'
+import { voltageColors, voltages } from './voltage'
+import type { Voltage } from './voltage'
+import { PALETTE_MIME, paletteEntries, type PaletteSelection } from './palette'
 
 export default function SymbolPalette({ onAdd }: { onAdd: (selection: PaletteSelection) => void }) {
   const { t } = useTranslation('palette')
@@ -22,8 +22,8 @@ export default function SymbolPalette({ onAdd }: { onAdd: (selection: PaletteSel
       </div>
       <p>{t('transformerNote', { voltage: `${formatNumber(0.4)} ${voltageUnit}` })}</p>
       <ol className="symbol-list">
-        {paletteEntries.map(({ kind, index }) => {
-          const { nameKey, Component } = symbols[index]
+        {paletteEntries.map(({ kind, symbol }) => {
+          const { nameKey, Component } = getSymbol(symbol)
           const selection = { kind, voltageKv: voltage }
           return <li key={kind}>
             <button type="button" className="symbol-button" draggable
