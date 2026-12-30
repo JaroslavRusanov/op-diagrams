@@ -1,4 +1,4 @@
-import { resolvePort, routePoints } from './model'
+import { connectionRoute } from './connectionRouting'
 import type { Document, Point } from './model'
 
 type Segment = { connectionId: string; index: number; a: Point; b: Point }
@@ -29,9 +29,7 @@ function intersection(first: Segment, second: Segment): Crossing | null {
 export function findCrossings(doc: Document): { crossings: Crossing[]; incomplete: boolean } {
   const segments: Segment[] = []
   for (const connection of doc.connections) {
-    const from = resolvePort(doc, connection.from), to = resolvePort(doc, connection.to)
-    if (!from || !to) continue
-    const points = routePoints(from, to, connection.route)
+    const points = connectionRoute(doc, connection).points
     for (let i = 1; i < points.length; i++) {
       if (points[i - 1].x !== points[i].x || points[i - 1].y !== points[i].y) {
         segments.push({ connectionId: connection.id, index: i, a: points[i - 1], b: points[i] })

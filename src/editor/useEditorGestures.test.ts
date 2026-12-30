@@ -115,4 +115,39 @@ describe('editor gesture coordinator', () => {
     expect(props.setMode).not.toHaveBeenCalled()
     expect(props.setPlacement).not.toHaveBeenCalled()
   })
+
+  it('rejects moving a segment when it would exceed the waypoint limit', () => {
+    const { props, gesture, draft } = fixture()
+    const points = [{ x: 0, y: 0 }]
+    for (let i = 1; i <= 201; i++) {
+      const last = points[i - 1]
+      points.push(i % 2 ? { x: last.x + 1, y: last.y } : { x: last.x, y: last.y + 1 })
+    }
+    gesture.drag = { kind: 'segment', id: 'line', start: { x: 0, y: 0 }, points, index: 0 }
+    const handlers = useEditorGestures(props)
+    const before = draft.getState().committed
+    handlers.movePointer(pointer(0, 5))
+    expect(props.setError).toHaveBeenCalledWith(expect.stringContaining('больше 200 точек'))
+    handlers.pointerUp(pointer(0, 5))
+    expect(draft.getState().doc).toEqual(before)
+  })
+
+  it('resizes the left edge from its original geometry throughout a drag', () => {
+    const { props, gesture, draft } = fixture()
+    const bus: Extract<Device, { kind: 'busbar' }> = { id: 'bus', name: '', kind: 'busbar', voltageKv: 10,
+      position: { x: 10, y: 0 }, length: 20, taps: [{ id: 'tap', offset: 4 }] }
+    draft.getState().update(doc => ({ ...doc, devices: [...doc.devices, bus] }))
+    gesture.drag = { kind: 'resizeBus', id: 'bus', start: { x: 10, y: 0 }, side: 'left', original: bus }
+    const handlers = useEditorGestures(props)
+    handlers.movePointer(pointer(8, 0))
+    handlers.movePointer(pointer(6, 0))
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toMatchObject({
+      position: { x: 6, y: 0 }, length: 24, taps: [{ id: 'tap', offset: 8 }],
+    })
+    handlers.pointerUp(pointer(6, 0))
+    draft.getState().undo()
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toEqual(bus)
+    draft.getState().redo()
+    expect(draft.getState().doc.devices.find(item => item.id === 'bus')).toMatchObject({ position: { x: 6, y: 0 }, length: 24 })
+  })
 })

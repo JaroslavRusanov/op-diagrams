@@ -103,6 +103,35 @@ describe('editor document', () => {
     expect(resolvePort(doc, { deviceId: 'bus', portId: 'tap' })).toEqual({ x: 7, y: 3 })
   })
 
+  it('moves an internal segment without retaining its old bends', () => {
+    const start = { x: 0, y: 0 }, end = { x: 10, y: 0 }
+    const points = [start, { x: 0, y: 8 }, { x: 10, y: 8 }, end]
+    const via = moveSegment(points, 1, 3)
+    expect(via).toEqual([{ x: 0, y: 3 }, { x: 10, y: 3 }])
+    const moved = routePoints(start, end, { mode: 'manual', via })
+    expect(moved).toEqual([start, ...via, end])
+    expect(moveSegment(moved, 1, 5)).toEqual([{ x: 0, y: 5 }, { x: 10, y: 5 }])
+  })
+
+  it('keeps endpoints fixed when moving the first, last or only segment', () => {
+    const points = [{ x: 0, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 }, { x: 10, y: 10 }]
+    expect(routePoints(points[0], points[3], { mode: 'manual', via: moveSegment(points, 0, 2) }))
+      .toEqual([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 5 }, { x: 10, y: 5 }, { x: 10, y: 10 }])
+    expect(routePoints(points[0], points[3], { mode: 'manual', via: moveSegment(points, 2, 8) }))
+      .toEqual([{ x: 0, y: 0 }, { x: 0, y: 5 }, { x: 8, y: 5 }, { x: 8, y: 10 }, { x: 10, y: 10 }])
+    const start = { x: 0, y: 0 }, end = { x: 10, y: 0 }
+    expect(routePoints(start, end, { mode: 'manual', via: moveSegment([start, end], 0, 3) }))
+      .toEqual([start, { x: 0, y: 3 }, { x: 10, y: 3 }, end])
+  })
+
+  it('keeps saved waypoints orthogonal when moving a collinear segment', () => {
+    const points = [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }, { x: 0, y: 5 }, { x: 10, y: 5 }]
+    const via = moveSegment(points, 2, 2)
+    const saved: Document = { ...doc, connections: [{ ...doc.connections[0], route: { mode: 'manual', via } }] }
+    expect(parseDocument(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
+    expect(via.every((p, i) => !i || p.x === via[i - 1].x || p.y === via[i - 1].y)).toBe(true)
+  })
+
   it('rejects invalid references, taps, diagonal manual routes and duplicate ports', () => {
     const invalid = (change: object) => ({ ...doc, ...change })
     expect(() => parseDocument(invalid({ connections: [{ ...doc.connections[0], to: { deviceId: 'qf', portId: 'absent' } }] }))).toThrow()
@@ -126,15 +155,15 @@ describe('editor document', () => {
     expect(() => parseDocument({ ...value, devices: [{ ...devices[2], normalPosition: 'closed' }] })).toThrow()
   })
 
-  it('accepts earthing switches and separators in version 1.1 with one earthing port', () => {
+  it('accepts earthing switches and separators in version 1.1 with two earthing ports', () => {
     const base = { name: '', voltageKv: 10 as const, position: { x: 10, y: 10 }, normalPosition: 'open' as const }
     const value: Document = { ...emptyDocument(), schemaVersion: '1.1', devices: [
       { ...base, id: 'earth', kind: 'earthingSwitch' },
       { ...base, id: 'separator', kind: 'separator' },
     ] }
     expect(parseDocument(value)).toEqual(value)
-    expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 10, y: 10 })
-    expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toBeNull()
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'top' })).toEqual({ x: 7, y: 9 })
+    expect(resolvePort(value, { deviceId: 'earth', portId: 'bottom' })).toEqual({ x: 7, y: 11 })
     expect(() => parseDocument({ ...value, schemaVersion: '1.0' })).toThrow()
   })
 

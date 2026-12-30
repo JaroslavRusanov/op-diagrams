@@ -13,8 +13,8 @@ const doc: Document = {
     { id: 'd', name: '', kind: 'breaker', voltageKv: 6, position: { x: 5, y: 5 }, normalPosition: 'open' },
   ],
   connections: [
-    { id: 'h', from: { deviceId: 'a', portId: 'top' }, to: { deviceId: 'b', portId: 'top' }, route: { mode: 'auto' } },
-    { id: 'v', from: { deviceId: 'c', portId: 'top' }, to: { deviceId: 'd', portId: 'top' }, route: { mode: 'auto' } },
+    { id: 'h', from: { deviceId: 'a', portId: 'top' }, to: { deviceId: 'b', portId: 'top' }, route: { mode: 'manual', via: [] } },
+    { id: 'v', from: { deviceId: 'c', portId: 'top' }, to: { deviceId: 'd', portId: 'top' }, route: { mode: 'manual', via: [] } },
   ],
 }
 

@@ -1,13 +1,11 @@
-import { resolvePort, routePoints } from './model'
+import { connectionRoute } from './connectionRouting'
 import type { Document, Point } from './model'
 
 export type SegmentHit = { id: string; index: number; points: Point[]; ambiguous: boolean }
 
 export function hitSegments(doc: Document, point: Point, radius: number): SegmentHit[] {
   return doc.connections.flatMap(connection => {
-    const from = resolvePort(doc, connection.from), to = resolvePort(doc, connection.to)
-    if (!from || !to) return []
-    const points = routePoints(from, to, connection.route)
+    const points = connectionRoute(doc, connection).points
     const hits = points.flatMap((a, i) => {
       const b = points[i + 1]
       if (!b || (a.x === b.x && a.y === b.y)) return []

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore, type StoreApi } from 'zustand'
 import SymbolPalette from './fragment/SymbolPalette'
 import { PALETTE_MIME, addPaletteDevice, isPaletteSelection, paletteDevice, type PaletteSelection } from './editor/palette'
 import { createId } from './utils/id'
-import { removeConnections, resolvePort, routePoints, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { connectionName, removeConnections, resolvePort, type Device, type Document, type Point, type PortRef } from './editor/model'
+import { connectionRoute, previewRoute } from './editor/connectionRouting'
 import type { DraftStore } from './editor/draft'
 import { DeviceGlyph } from './editor/DeviceGlyph'
 import { GRID } from './editor/glyphGeometry'
@@ -22,13 +23,16 @@ import { DeviceLayer } from './editor/DeviceLayer'
 import { EditorCanvas } from './editor/EditorCanvas'
 import { findCrossings } from './editor/crossings'
 import { selectionRect } from './editor/marquee'
+import { resizeBusbar, type BusbarSide } from './editor/resizeBusbar'
 import { lineJumps } from './editor/lineJumps'
 import { attachTap, prepareConnection, type PendingTap } from './editor/prepareConnection'
 import { useGestureState } from './editor/useGestureState'
 import { useEditorGestures } from './editor/useEditorGestures'
+import { findTapAt, setTapNumber } from './editor/tapNumber'
 
 function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore> }) {
   const { t } = useTranslation('editor')
+  const { t: tErrors } = useTranslation('errors')
   const { doc, status, dirty, past, future, validationError } = useStore(draft)
   const setDoc = (update: Document | ((previous: Document) => Document)) => draft.getState().update(update)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -43,11 +47,12 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const { hover, setHover, hoverExact, setHoverExact, drag, marquee,
     spaceRef, panRef, lastPanRef, captureRef } = gesture
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null)
+  const [editingTap, setEditingTap] = useState<{ deviceId: string; tapId: string; value: string } | null>(null)
   const [error, setError] = useState('')
   const activeRef = useRef(active)
   const { readFile, save } = useEditorFiles(status, dirty, setError)
   const { camera, setCamera, size, svgRef, contentRef, screenPoint, gridPoint, zoomCenter, fit } =
-    useEditorCamera(active, () => !!editing || captureRef.current !== null, !doc.devices.length && !doc.connections.length, setError)
+    useEditorCamera(active, () => !!editing || !!editingTap || captureRef.current !== null, !doc.devices.length && !doc.connections.length, setError)
   const selected = doc.devices.find(item => item.id === selectedId)
   const propertiesDevice = propertiesId === selectedId ? selected : undefined
   const crossingCheck = useMemo(() => findCrossings(doc), [doc])
@@ -97,7 +102,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     setError('')
   }
   const { startDrag, movePointer, pointerDownCapture, pointerUp, cancelPointer, cancelGesture, keyDown } = useEditorGestures({
-    gesture, doc, draft, camera, setCamera, svgRef, mode, setMode, editing: !!editing,
+    gesture, doc, draft, camera, setCamera, svgRef, mode, setMode, editing: !!editing || !!editingTap,
     placement, setPlacement, setPending, setPendingTap, setPropertiesId, setSelectedIds, setError,
     screenPoint, gridPoint, add, patchDevice, connect,
   })
@@ -109,7 +114,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       cancelGestureRef.current()
       spaceRef.current = false
       if (!activeRef.current) {
-        setPending(null); setPendingTap(null); setPlacement(null); setPropertiesId(null)
+        setPending(null); setPendingTap(null); setPlacement(null); setPropertiesId(null); setEditingTap(null)
       }
     }
   }, [active, spaceRef])
@@ -135,9 +140,19 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (start) startDrag(event, { kind: 'device', id: device.id, start, position: device.position })
     }
   }
-  const resizePointerDown = (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>) => {
+  const resizePointerDown = (event: PointerEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => {
     const start = gridPoint(event.clientX, event.clientY)
-    if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, length: device.length })
+    if (start) startDrag(event, { kind: 'resizeBus', id: device.id, start, side, original: device })
+  }
+  const resizeKeyDown = (event: KeyboardEvent<SVGRectElement>, device: Extract<Device, { kind: 'busbar' }>, side: BusbarSide) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault(); event.stopPropagation()
+    if (!activeRef.current || !can(useAppStore.getState().role, 'editElement')) return
+    const direction = event.key === 'ArrowRight' ? 1 : -1
+    const lengthDelta = direction * (event.shiftKey ? 10 : 1)
+    const delta = side === 'left' ? -lengthDelta : lengthDelta
+    patchDevice(device.id, current => current.kind === 'busbar' ? resizeBusbar(current, side, delta) : current)
+    setError('')
   }
   const portPointerDown = (event: PointerEvent<SVGCircleElement>, deviceId: string, portId: string) => {
     const start = gridPoint(event.clientX, event.clientY)
@@ -153,6 +168,13 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
     if (!editing) return
     patchDevice(editing.id, item => ({ ...item, name: editing.value }))
     setEditing(null)
+  }
+  const commitTapNumber = () => {
+    if (!editingTap) return
+    if (activeRef.current && can(useAppStore.getState().role, 'editElement')) {
+      setDoc(previous => setTapNumber(previous, editingTap.deviceId, editingTap.tapId, editingTap.value))
+    }
+    setEditingTap(null)
   }
   const drop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault()
@@ -172,25 +194,25 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       if (draft.getState().dirty && !window.confirm(t('workspace.confirmImport'))) return
       if (!activeRef.current || !can(useAppStore.getState().role, 'createElement') || draft.getState().revision !== revision) return
       cancelGesture()
-      draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setError('')
+      draft.getState().replace(next); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setEditingTap(null); setError('')
     } catch (reason) {
       setError(reason instanceof SyntaxError ? t('workspace.invalidJson') : reason instanceof Error ? reason.message : t('workspace.readJsonError'))
     }
   }
-  const selectMode = () => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null) }
+  const selectMode = () => { setMode('select'); setPending(null); setPendingTap(null); setPlacement(null); setEditingTap(null) }
   const connectMode = () => {
     setMode('connect'); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null)
-    setPending(null); setPendingTap(null); setPlacement(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setEditingTap(null)
   }
   const history = (direction: 'undo' | 'redo') => {
     draft.getState()[direction]()
-    setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setEditingTap(null)
   }
   const reset = () => {
     if (!window.confirm(t('workspace.confirmReset'))) return
     if (!draft.getState().reset()) return
     cancelGesture()
-    setPending(null); setPendingTap(null); setPlacement(null); setEditing(null)
+    setPending(null); setPendingTap(null); setPlacement(null); setEditing(null); setEditingTap(null)
     setSelectedId(null); setSelectedIds([]); setSelectedConnectionId(null); setMode('select'); setError('')
   }
   const previewFrom = drag?.kind === 'wire' ? drag.from : pending
@@ -204,7 +226,15 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
   const candidateIssue = previewFrom && candidate ? connectionIssue(targetDoc, previewFrom, candidate) : null
   const targetPoint = candidate && !candidateIssue ? resolvePort(targetDoc, candidate) : null
   const previewEnd = targetPoint ?? (drag?.kind === 'wire' ? hover : null)
-  const preview = pendingPoint && previewEnd ? routePoints(pendingPoint, previewEnd, { mode: 'auto' }) : []
+  const previewResult = previewFrom && pendingPoint && previewEnd
+    ? previewRoute(targetDoc, previewFrom, previewEnd, targetPoint ? candidate : null) : null
+  const preview = previewResult?.points ?? []
+  const routeIssues = doc.connections.map(connection => ({ connection, issue: connectionRoute(doc, connection).issue }))
+  const routeNames = (kind: 'manual' | 'auto') => routeIssues.filter(item =>
+    kind === 'manual' ? item.issue === 'manual' : item.issue === 'blocked' || item.issue === 'limit')
+    .map(item => connectionName(doc, item.connection)).slice(0, 3).join('; ')
+  const previewIssue = targetPoint && previewResult?.issue
+    ? tErrors(previewResult.issue === 'limit' ? 'connection.routeLimit' : 'connection.routeBlocked') : null
   const pointsText = (points: Point[]) => points.map(p => `${p.x * GRID},${p.y * GRID}`).join(' ')
 
   return <div className="editor-layout">
@@ -234,6 +264,21 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           onDoubleClick={event => {
             if (placement || spaceRef.current || panRef.current ||
                 performance.now() - lastPanRef.current < 600 || !active || !can(useAppStore.getState().role, 'editElement')) return
+            if (mode === 'select') {
+              const point = screenPoint(event.clientX, event.clientY)
+              const target = point ? findTapAt(doc, { x: point.x / GRID, y: point.y / GRID }, Math.min(1, 7 / (camera.zoom * GRID))) : { kind: 'none' as const }
+              if (target.kind === 'ambiguous') { setError(tErrors('connection.nearbyPorts')); return }
+              if (target.kind === 'match') {
+                const ref = target.ref
+                const bus = doc.devices.find(device => device.id === ref.deviceId)
+                const tap = bus?.kind === 'busbar' ? bus.taps.find(item => item.id === ref.portId) : undefined
+                if (tap) {
+                  setPropertiesId(null); setEditing(null); setSelectedId(ref.deviceId); setSelectedIds([]); setError('')
+                  setEditingTap({ deviceId: ref.deviceId, tapId: ref.portId, value: tap.number ?? '' })
+                  return
+                }
+              }
+            }
             const hit = window.document.elementFromPoint(event.clientX, event.clientY)
             if (hit === event.currentTarget) { fit(); return }
             if (mode !== 'select') return
@@ -251,15 +296,17 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           {preview.length > 1 && <polyline points={pointsText(preview)} fill="none" stroke="#64748b" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none" />}
           {targetPoint && <circle cx={targetPoint.x * GRID} cy={targetPoint.y * GRID} r={10 / camera.zoom} fill="none" stroke="#2563eb" strokeWidth={2 / camera.zoom} pointerEvents="none" />}
           <DeviceLayer devices={doc.devices} selectedId={selectedId} selectedIds={selectedIds}
-            mode={mode} zoom={camera.zoom} editing={editing}
-            onDevicePointerDown={devicePointerDown} onResizePointerDown={resizePointerDown}
+            mode={mode} zoom={camera.zoom} editing={editing} editingTap={editingTap}
+            onDevicePointerDown={devicePointerDown} onResizePointerDown={resizePointerDown} onResizeKeyDown={resizeKeyDown}
             onPortPointerDown={portPointerDown} onLabelDoubleClick={labelDoubleClick}
             onEditingChange={value => { if (editing) setEditing({ ...editing, value }) }}
-            onEditingCommit={commitLabel} onEditingCancel={() => setEditing(null)} />
+            onEditingCommit={commitLabel} onEditingCancel={() => setEditing(null)}
+            onTapEditingChange={value => { if (editingTap) setEditingTap({ ...editingTap, value }) }}
+            onTapEditingCommit={commitTapNumber} onTapEditingCancel={() => setEditingTap(null)} />
           </g>
           {marquee && (() => {
             const rect = selectionRect(marquee.start, marquee.end)
-            const color = marquee.end.x >= marquee.start.x ? '#2563eb' : '#16a34a'
+            const color = '#16a34a'
             return <rect x={rect.left * GRID} y={rect.top * GRID} width={(rect.right - rect.left) * GRID} height={(rect.bottom - rect.top) * GRID}
               fill={color} fillOpacity="0.16" stroke={color} strokeWidth={1.5 / camera.zoom} strokeDasharray={`${5 / camera.zoom} ${3 / camera.zoom}`} pointerEvents="none" />
           })()}
@@ -268,7 +315,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           </g>}
         </EditorCanvas>
         {active && propertiesDevice && <DeviceProperties selected={propertiesDevice} camera={camera} size={size}
-          setDoc={setDoc} patchDevice={patchDevice} setError={setError}
+          setDoc={setDoc} setError={setError}
           onClose={() => setPropertiesId(null)}
           onDelete={() => { setSelectedId(null); setPropertiesId(null); setPending(null) }} />}
       </div>
@@ -277,7 +324,7 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
           setSelectedConnectionId(event.target.value || null); setSelectedId(null); setSelectedIds([]); setError('')
         }}>
           <option value="">{t('workspace.noLine')}</option>
-          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connection.id}</option>)}
+          {doc.connections.map(connection => <option key={connection.id} value={connection.id}>{connectionName(doc, connection)}</option>)}
         </select></label>}
         {selectedConnectionId && doc.connections.some(item => item.id === selectedConnectionId) && <button type="button" className="danger" onClick={() => {
           setDoc(previous => removeConnections(previous, item => item.id === selectedConnectionId))
@@ -286,8 +333,9 @@ function Editor({ active, draft }: { active: boolean; draft: StoreApi<DraftStore
       </div>
       <EditorMessages status={status} validationError={validationError} discardInvalid={() => draft.getState().discardInvalid()}
         placement={!!placement} mode={mode} pending={pending} previewing={!!previewFrom && !!hoverExact}
-        nearbyCount={nearby.length} candidateIssue={candidateIssue} targetAvailable={!!targetPoint}
+        nearbyCount={nearby.length} candidateIssue={candidateIssue || previewIssue} targetAvailable={!!targetPoint && !previewIssue}
         incomplete={crossingCheck.incomplete || jumps.incomplete} unresolved={unresolvedCrossings.length > 0}
+        blockedRoutes={routeNames('auto')} manualRoutes={routeNames('manual')}
         selectedCount={selectedIds.length} error={error} />
     </div>
   </div>

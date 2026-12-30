@@ -1,6 +1,6 @@
 import { createStore } from 'zustand/vanilla'
 import i18n from '../i18n'
-import { emptyDocument, parseDocument } from './model'
+import { emptyDocument, parseDocument, withConnectionNames } from './model'
 import type { Document } from './model'
 
 export const DRAFT_KEY = 'op-diagrams:editor-draft'
@@ -31,7 +31,7 @@ export interface DraftStore {
 }
 
 export function fileBlob(doc: Document): Blob {
-  const normalized = parseDocument(doc)
+  const normalized = withConnectionNames(parseDocument(doc))
   const blob = new Blob([JSON.stringify(normalized, null, 2)], { type: 'application/json' })
   if (blob.size > MAX_FILE_BYTES) throw new Error(i18n.t('errors:files.schemaTooLarge'))
   return blob
@@ -67,7 +67,7 @@ export function createDraftStore(storage: () => StoragePort) {
     const commit = (doc: Document, clearHistory = false) => {
       const state = get()
       try {
-        doc = parseDocument(doc)
+        doc = withConnectionNames(parseDocument(doc))
       } catch {
         set({ doc: state.committed, validationError: i18n.t('errors:draft.invalidUpdate') })
         return

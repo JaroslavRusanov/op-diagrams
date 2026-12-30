@@ -9,9 +9,10 @@ const devices: Device[] = [
 ]
 
 describe('marquee selection', () => {
-  it('selects only fully enclosed symbols from left to right', () => {
-    expect(selectDevices(devices, { x: -1, y: -1 }, { x: 11, y: 10 })).toEqual(['bus'])
+  it('selects intersecting symbols from left to right', () => {
+    expect(selectDevices(devices, { x: -1, y: -1 }, { x: 11, y: 10 })).toEqual(['bus', 'switch'])
     expect(selectDevices(devices, { x: -1, y: -1 }, { x: 11, y: 16 })).toEqual(['bus', 'switch'])
+    expect(selectDevices(devices, { x: 20, y: 1 }, { x: 25, y: 5 })).toEqual(['tr'])
   })
 
   it('selects touching or intersecting symbols from right to left', () => {

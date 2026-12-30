@@ -1,9 +1,9 @@
 import i18n from '../i18n'
-import { portPosition, portVoltage } from './model'
+import { connectionName, devicePortIds, portPosition, portVoltage } from './model'
 import type { Device, Document, PortRef } from './model'
 
 function ports(device: Device): string[] {
-  return device.kind === 'busbar' ? device.taps.map(tap => tap.id) : device.kind === 'earthingSwitch' ? ['top'] : ['top', 'bottom']
+  return devicePortIds(device)
 }
 
 export type SnapResult =
@@ -61,6 +61,7 @@ export function applySnap(doc: Document, snap: Extract<SnapResult, { kind: 'matc
     devices: doc.devices.map(device => device.id === snap.from.deviceId
       ? { ...device, position: { x: device.position.x + snap.dx, y: device.position.y + snap.dy } }
       : device),
-    connections: [...doc.connections, { id, from: snap.from, to: snap.to, route: { mode: 'auto' } }],
+    connections: [...doc.connections, { id, from: snap.from, to: snap.to, route: { mode: 'auto' },
+      ...(doc.schemaVersion === '1.7' || doc.schemaVersion === '1.8' ? { name: connectionName(doc, snap) } : {}) }],
   }
 }

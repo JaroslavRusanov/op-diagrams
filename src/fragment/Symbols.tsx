@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { GRID, LINE_TERMINATION_BOTTOM } from '../editor/glyphGeometry'
 
 const purple = 'var(--symbol-primary, #6600CC)'
 const grey = 'var(--symbol-secondary, #7F7F7F)'
@@ -77,7 +78,7 @@ export function Busbar() { return <Frame><rect x="12" y="44" width="76" height="
 export function BusbarBranch() { return <Frame><rect x="12" y="38" width="76" height="12" fill={purple} /><rect x="45" y="50" width="10" height="23" fill={purple} /></Frame> }
 export function BusbarTaps() { return <Frame><rect x="12" y="35" width="76" height="12" fill={purple} />{[28, 50, 72].map(x => <g key={x}><path d={`M${x} 47V80`} /><circle cx={x} cy="41" r="3" fill="white" stroke="none" /></g>)}</Frame> }
 export function CableTermination({ lineType = 'cable' }: { lineType?: 'cable' | 'overhead' } = {}) {
-  return <Frame><path d="M50 8V48" /><path d="M36 48H64L50 67Z" fill={lineType === 'cable' ? purple : 'none'} /></Frame>
+  return <Frame><path d="M50 8V48" /><path d={`M36 48H64L50 ${LINE_TERMINATION_BOTTOM * GRID}Z`} fill={lineType === 'cable' ? purple : 'none'} /></Frame>
 }
 export function Earth() { return <Frame><path d="M50 12V67" /><EarthMark /></Frame> }
 export function TwoWindingTransformer() { return <Windings /> }

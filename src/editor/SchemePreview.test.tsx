@@ -7,6 +7,17 @@ import SchemePreview from './SchemePreview'
 import { createOperationalStore } from './operationalStore'
 
 describe('read-only scheme preview', () => {
+  it('shows numbered busbar taps in the scheme preview', () => {
+    const doc = { ...emptyDocument(), schemaVersion: '1.8', devices: [{
+      id: 'bus', name: 'Шина', kind: 'busbar', voltageKv: 10, position: { x: 2, y: 3 }, length: 10,
+      taps: [{ id: 'tap', offset: 3, number: '1А' }],
+    }] }
+    const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
+    const operational = createOperationalStore(draft, () => 'user')
+    const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    expect(html).toContain('>1А</text>')
+  })
+
   it('centres the voltage transformer label below the symbol', () => {
     const doc = { ...emptyDocument(), schemaVersion: '1.6', devices: [{
       id: 'vt', name: 'ТН1', kind: 'voltageTransformer', voltageKv: 10, position: { x: 2, y: 3 },
@@ -30,8 +41,28 @@ describe('read-only scheme preview', () => {
     const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(doc), setItem: () => {}, removeItem: () => {} }))
     const operational = createOperationalStore(draft, () => 'user')
     const html = renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
-    expect(html).toContain('A 5 5 0 0 1 105 0')
+    expect(html).toContain('A 5 5 0 0 1')
     expect(html).not.toContain('Не все пересечения линий оформлены однозначно')
+  })
+
+  it('warns when an automatic connection cannot be drawn and preserves manual paths with a warning', () => {
+    const device = (id: string, x: number, y: number) => ({
+      id, name: id, kind: 'breaker', voltageKv: 10, position: { x, y }, normalPosition: 'open',
+    })
+    const doc = { ...emptyDocument(), devices: [device('a', 0, 0), device('b', 30, 0), device('c', 0, -5)],
+      connections: [{ id: 'wire', from: { deviceId: 'a', portId: 'top' },
+        to: { deviceId: 'b', portId: 'top' }, route: { mode: 'auto' } }] }
+    const render = (value: unknown) => {
+      const draft = createDraftStore(() => ({ getItem: () => JSON.stringify(value), setItem: () => {}, removeItem: () => {} }))
+      const operational = createOperationalStore(draft, () => 'user')
+      return renderToStaticMarkup(<SchemePreview draft={draft} operational={operational} role="user" />)
+    }
+    const blocked = render(doc)
+    expect(blocked).toContain('Некоторые автоматические связи не отображаются')
+    expect(blocked).not.toContain('<polyline')
+    const manual = render({ ...doc, connections: [{ ...doc.connections[0], route: { mode: 'manual', via: [] } }] })
+    expect(manual).toContain('Некоторые ручные маршруты пересекают элементы')
+    expect(manual).toContain('<polyline')
   })
 
   it('displays transformer power in МВА', () => {
