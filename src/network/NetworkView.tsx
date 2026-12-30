@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/format";
+import { voltageColors } from "../editor/voltage";
 import { equipment, operational, transformers } from "./fixtures/small";
 import * as small from "./fixtures/small";
 import { largeNetwork } from "./fixtures/large";
@@ -11,7 +12,6 @@ import "./network.css";
 
 type Level = "overview" | "network" | "detail";
 type PositionText = "open" | "closed" | "unknown";
-const color = (voltage: number) => voltage === 6 ? "#006600" : voltage === 10 ? "#6600cc" : "#7f7f7f";
 const smallNetwork: Network = { ...small, width: 840, height: 470 };
 
 function NetworkView() {
@@ -181,7 +181,7 @@ function NetworkView() {
             return <g key={line.id} role="button" tabIndex={0} aria-label={t("lineAria", { name: line.name, voltage: formatNumber(line.voltage), unit: tCommon("units.kv") })} onClick={() => setSelectedLine(line.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSelectedLine(line.id); }}>
               <path d={paths[line.id]} fill="none" stroke="transparent" strokeWidth="18" />
               <path d={paths[line.id]} fill="none" stroke="white" strokeWidth={selectedLine === line.id ? 10 : 7} pointerEvents="none" />
-              <path d={paths[line.id]} fill="none" stroke={color(line.voltage)} strokeWidth={selectedLine === line.id ? 6 : 3} strokeDasharray={line.id === "tie" ? "8 4" : undefined} pointerEvents="none" />
+              <path d={paths[line.id]} fill="none" stroke={voltageColors[line.voltage]} strokeWidth={selectedLine === line.id ? 6 : 3} strokeDasharray={line.id === "tie" ? "8 4" : undefined} pointerEvents="none" />
             </g>;
           })}
           {visible.map((item) => <g key={item.id} role="button" tabIndex={0} aria-label={t("facilityAria", { name: item.name, action: t(level === "overview" ? "actions.openSection" : "actions.selectObject") })}
@@ -218,17 +218,17 @@ function NetworkView() {
       <p>{t("detail.intro")}</p>
       <div className="network-scroll">
         <svg role="img" aria-label={t("detail.svgAria")} viewBox="0 0 840 420" style={{ width: "100%" }}>
-          <rect x="100" y="95" width="600" height="8" fill="#6600cc" />
+          <rect x="100" y="95" width="600" height="8" fill={voltageColors[10]} />
           <text x="100" y="80">{t("detail.section10", { voltage: formatNumber(10), unit: tCommon("units.kv") })}</text>
-          <path d="M 400 103 V 170" stroke="#6600cc" fill="none" strokeWidth="2" />
-          <circle cx="400" cy="195" r="25" fill="none" stroke="#6600cc" strokeWidth="2" />
-          <circle cx="400" cy="225" r="25" fill="none" stroke="#7f7f7f" strokeWidth="2" />
-          <path d="M 400 250 V 310" stroke="#7f7f7f" fill="none" strokeWidth="2" />
-          <rect x="250" y="310" width="300" height="8" fill="#7f7f7f" />
+          <path d="M 400 103 V 170" stroke={voltageColors[10]} fill="none" strokeWidth="2" />
+          <circle cx="400" cy="195" r="25" fill="none" stroke={voltageColors[10]} strokeWidth="2" />
+          <circle cx="400" cy="225" r="25" fill="none" stroke={voltageColors[0.4]} strokeWidth="2" />
+          <path d="M 400 250 V 310" stroke={voltageColors[0.4]} fill="none" strokeWidth="2" />
+          <rect x="250" y="310" width="300" height="8" fill={voltageColors[0.4]} />
           <text x="440" y="215">{t("detail.transformer", { name: transformers[0].name, power: formatNumber(transformers[0].powerKva), unit: tCommon("units.kva") })}</text><text x="560" y="320">{t("detail.section04", { voltage: formatNumber(0.4), unit: tCommon("units.kv") })}</text>
           {equipment.map((item, index) => <g key={item.id}>
-            <path d={`M ${180 + index * 90} 103 V 155`} stroke="#6600cc" strokeWidth="2" />
-            <rect x={170 + index * 90} y="155" width="20" height="20" fill="white" stroke="#6600cc" strokeWidth="2" />
+            <path d={`M ${180 + index * 90} 103 V 155`} stroke={voltageColors[10]} strokeWidth="2" />
+            <rect x={170 + index * 90} y="155" width="20" height="20" fill="white" stroke={voltageColors[10]} strokeWidth="2" />
             <text x={125 + index * 220} y={215 + index * 25}>{t("detail.equipmentState", { name: item.name, position: textPosition[position(item.facilityId, item.id, mode)] })}</text>
           </g>)}
         </svg>

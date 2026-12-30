@@ -4,6 +4,7 @@ import { ThreeWindingTransformer, SplitWindingTransformer, DisconnectorClosed, D
 import * as S from '../../src/editor/Symbols'
 import { getSymbol, symbols } from '../../src/editor/symbolCatalog'
 import { paletteEntries } from '../../src/editor/palette'
+import { voltageColors } from '../../src/editor/voltage'
 
 describe('symbol catalogue', () => {
   it('contains 48 distinct, renderable entries', () => {
@@ -22,6 +23,12 @@ describe('symbol catalogue', () => {
     expect(render(<DisconnectorClosed />)).toContain('M50 36V54')
     expect(render(<DisconnectorOpen />)).toContain('M39 45H61')
     expect(render(<CarriageRepair />)).toContain('x="32"')
+  })
+
+  it('uses shared voltage colors as symbol fallbacks', () => {
+    const html = renderToStaticMarkup(<svg><S.TwoWindingTransformer /></svg>)
+    expect(html).toContain(`var(--symbol-primary, ${voltageColors[10]})`)
+    expect(html).toContain(`var(--symbol-secondary, ${voltageColors[0.4]})`)
   })
 
   it('maps every palette device to its intended symbol', () => {
